@@ -7,7 +7,8 @@ group: "Guides"
 Collision is the invisible geometry that blocks movement, takes weapon hits and detects players.
 Studio shows it as a layer, exports it as glTF or OBJ, and imports your edits. You can move
 collision instances, move and resize parts inside a shape, change shapes and add new shapes. You
-cannot remove collision.
+cannot remove collision. A World Import Bundle bakes its own collision; see
+[Place a World Import Bundle](/docs/sunrise-studio/world-import-bundle/#collision-occlusion-and-nav-meshes).
 
 Collision edits are unverified in game.
 
@@ -24,7 +25,7 @@ The first time, Studio loads the collision in the background. The view stays usa
 | **Collision edges** | adds wire edges |
 | **Solid collision** | draws opaque faces that hide what is behind them; triggers stay see-through |
 | **Inactive bodies** | shows entity bodies that the initial state disables |
-| World, Hitbox, Trigger, Other | show or hide one role |
+| World, Hitbox, Trigger, Other, Nav | show or hide one role |
 
 The colors show the role and the shape:
 
@@ -37,6 +38,7 @@ The colors show the role and the shape:
 | red | hitbox |
 | violet | trigger |
 | gray | other |
+| yellow | nav mesh, in an asset view only |
 
 The Layers menu counts the placed, distinct and drawn shapes. Collision follows the bubble, tree,
 map and mission filters.
@@ -136,7 +138,8 @@ explains groups.
 
 Opening a Havok packfile or a collision owner shows its collision at once. An entity shows its
 physics bodies on its bones. While its animation plays, the bodies follow the pose. A static model
-shows the collision of the first placed row that uses it.
+shows the collision of the first placed row that uses it. A nav mesh, or the holder a map places
+it through, shows its walkable polygons in yellow. A map does not draw the nav meshes it places.
 
 ## Export collision
 
@@ -225,7 +228,9 @@ not need to edit the collision separately. See
 
 Studio refuses:
 
-- Removing a collision instance or object.
+- Removing a collision instance or object. Only
+  [Remove host content](/docs/sunrise-studio/new-map/#remove-host-content) removes collision, all
+  of a project destination's host collision at once.
 - A scale that is not equal on all three axes.
 - Different single-user edits of placements that share one native shape.
 - A new shape in a compound with no owner, two owners, or inside a shape array.

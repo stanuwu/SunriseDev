@@ -1,6 +1,6 @@
 ---
 title: "Installing Sunrise"
-date: 2026-10-15
+date: 2026-11-16
 description: "Install Destiny 2 and Sunrise, with the launcher or by hand."
 weight: 10
 ---
@@ -95,6 +95,11 @@ and manifest in the second command instead. Then set `steam.language` in
 | `tchinese` | Chinese (Traditional) | `1085672` | `3906738704604711877` |
 | `latam` | Spanish (Latin America) | `1085673` | `4773170998099699561` |
 | `koreana` | Korean | `1085674` | `7148196199569436690` |
+
+## Play with friends
+
+Co-op works on a local network and is off by default. Each player needs their own install.
+[Co-op in the FAQ](/faq/#co-op) has the settings.
 
 ## Get help
 

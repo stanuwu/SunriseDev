@@ -1,6 +1,6 @@
 ---
 title: "Quick reference"
-date: 2026-11-08
+date: 2026-11-16
 description: "The program skeleton, the calls you need most, and where every file lives."
 weight: 120
 ---
@@ -30,7 +30,9 @@ Every entry is optional. See [How a script runs](/docs/mission-scripting/program
 | to | call |
 |---|---|
 | remember a value | `context:set_variable(name, value)` / `state:variable(name)` |
+| remember across launches | `context:set_flag(name, value)` / `context:get_flag(name)` |
 | wait | `context:start_timer(name, ms)` |
+| roll a random number | `context:random()` |
 | spawn enemies | `context:squad(Squad.X):place{}` |
 | spawn placed objects | `context:activate_objects{slots = {Slot.O_X, Slot.O_Y}, active = true}` |
 | open a door | `context:slot(Slot.D_X):transition{transition = context.sdk.device_transitions.open}` |
@@ -41,6 +43,7 @@ Every entry is optional. See [How a script runs](/docs/mission-scripting/program
 | count who is in an area | `context:slot(Slot.PM_X):set_occupancy_condition{value = 1}` then `on_event_trigger_entered` and `on_event_trigger_exited` |
 | check a clear | `context:cohort{squads = {...}}.cleared` |
 | change area | `context:select_state(mission.states.STATE_X)` |
+| move the party | `context:teleport{region = n, spawn_set_hash = h}` |
 | start a scene | `context:scene(Scene.X):activate{}` |
 | fire a scene input | `context:scene(Scene.X):send_event{key = mission.SceneInput.X.NAME}` |
 | wait for a scene output | `on_event_scene_output`, compare `event.key` with `mission.SceneOutput.X.NAME` |

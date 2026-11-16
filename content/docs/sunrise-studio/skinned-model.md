@@ -12,7 +12,7 @@ entity's rig. The rig, the clips and the material stay. It has two modes:
 | **Replace model** | replaces all geometry of the selected model |
 | **Create asset** | adds a new entity, model component and model on the Hob rig profile |
 
-Both modes save their data as deltas. Neither is tested in game.
+Both modes save their data as deltas. Both are unverified in game.
 
 ## Before you start
 

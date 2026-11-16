@@ -1,6 +1,6 @@
 ---
 title: "Network stack"
-date: 2026-11-08
+date: 2026-11-16
 description: "The client's network protocols: SignOn, the bdLobby services, the web-service RPC, replicated objects, matchmaking and the peer transport."
 weight: 60
 ---
@@ -183,7 +183,7 @@ above are dropped at the header, so no newer service can reach this build.
 | 12, 13 | subscribe request, response | both | 9 bytes in, empty body back |
 | 16, 17 | `c->b_ahp req`, `rsp` | both | 8 bytes in (host id), 16 bytes back (id, IPv4, reserved, port) |
 | 19 | `client_config_response` | S->C | protobuf |
-| 21, 22 | purchased offers | both | request is send-only; the response is protobuf |
+| 21, 22 | purchased offers | both | request is send-only; the response is protobuf, and retail sends it empty |
 | 23, 24 | account id translation | both | 12 bytes in; a bit-packed list back; an empty reply kills the link |
 | 25, 26 | secure hello | both | SignOn token in; 84-byte channel setup back |
 | 28 | `server_challenge_request` | S->C | protobuf inside an authenticated envelope; meaning unknown |
@@ -246,6 +246,7 @@ all: the client only receives them.
 
 | opcode | what the client sends |
 |---:|---|
+| 104 | a Store wallet sync: two bools; its sender is not traced; see [the store sync](/docs/destiny-2/investment-data/#the-store-sync) |
 | 206 | subscribe to a replicated object family |
 | 402 | a generic item action: item instance id, definition index, a row value and an action byte |
 | 403 | equip: the item instance id, nothing else |
@@ -259,6 +260,7 @@ all: the client only receives them.
 | 1801 | claim a triumph reward: a record index |
 | 1820 | pull an item from Collections: a collectible row index |
 | 1901 | a batch of up to 12 plug insertions into one item: plug definition index and socket per entry |
+| 2002 | an item request from the item request handler and the vendor action activation request; opening an engram is assumed to be one |
 
 No item action carries a plug hash or a shader hash. The socket actions 801, 802 and 804 name only an
 item instance and a socket index, and the server works out the rest. 1901 names each plug by its

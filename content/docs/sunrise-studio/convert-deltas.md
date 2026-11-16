@@ -13,7 +13,7 @@ Studio can turn a byte delta into object edits when the rows come out exactly th
 1. Open the project.
 2. Choose **Edit > Convert placement deltas to object edits**.
 
-The command is one undo step. It is available only when the project has byte deltas.
+The command is one undo step. It is gray when the project has no changes.
 
 ## What converts
 

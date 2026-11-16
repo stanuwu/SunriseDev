@@ -1,6 +1,6 @@
 ---
 title: "Rendering"
-date: 2026-11-08
+date: 2026-11-16
 description: "The engine's render layer on PS4: the backend boundary, resources, surfaces, command recording and submission, draws, state, and what the GPU hands back to the CPU."
 weight: 30
 ---
@@ -116,10 +116,24 @@ The PS4 texture header is `0x54` bytes:
 | `+0x40` | dimension |
 
 - Streaming points the descriptor at the streamed data.
+- The mip slot rebuilds the descriptor. For the full chain it takes the header's size and mip
+  count. For the low chain it takes half the width and height, at least 1, and one mip less. A
+  block-compressed low chain rounds both up to a multiple of 4.
 - Defragmenting moves data through the blitter ring, then calls the move slot.
 - The device makes two 256 x 256 RGBA8 default textures, white and black, and one default sampler.
 - Built-in vertex and pixel shaders are parsed from embedded shader blocks. The vertex shader gets a
   fetch shader generated at run time. Package shaders ship with a prebuilt fetch shader.
+
+### Composite textures
+
+Gear textures are built at run time from source tags, through slots 5 and 7.
+
+- Five gear caches ask for them: player, weapon, ship, ghost and vehicle. Each holds up to 18
+  entries and steps every entry once a frame.
+- At most 10 entries load at once. All entries share one package request. An entry joins it only
+  before it starts loading.
+- The resource loader calls slot 5, then slot 7, for each composite in that request.
+- The player appearance code asks for the ship's entry.
 
 ### When CPU data becomes final
 
@@ -181,7 +195,9 @@ the surface a CPU-readable twin. There are 13 surface formats; 7 and 8 are depth
 1. A frame snapshots the primary context's state, closes its current record and reserves one record
    per render job.
 2. Each job takes a deferred context, restores the snapshot, records, and finishes.
-3. Closing a record marks it ready. It enters the ring only if it holds commands.
+3. Closing a record marks it ready. It enters the ring only if it holds commands. A kick, the
+   close of the primary context's record, writes the frame label first. So in the game every kicked
+   record enters the ring.
 4. The consumer walks the ring in order and stops at the first record that is not ready. Before each
    submit it waits until the GPU's frame label catches up, sleeping 300 us between checks.
 5. It submits the record, and flips when the record asks for it. On a flip error it rebuilds a

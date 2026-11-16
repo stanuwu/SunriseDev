@@ -43,7 +43,7 @@ lists its entries as `Added` and `Derived` rows.
 New geometry can have up to 4,000,000 vertices and 8,000,000 triangles. Several primitives in the
 file merge into one part with the template material. Mirrored UVs keep their tangent direction.
 
-[Native authoring profiles](/docs/sunrise-studio/authoring-profiles/#static-mesh-profile) lists the
+[Native authoring profiles](/docs/sunrise-studio/authoring-profiles/#static-mesh-profiles) lists the
 exact profile. To import materials and textures with the model, use
 [Import an original Blender asset](/docs/sunrise-studio/original-asset/).
 

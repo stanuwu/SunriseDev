@@ -1,6 +1,6 @@
 ---
 title: "How a script runs"
-date: 2026-11-08
+date: 2026-11-16
 description: "Callbacks, transactions, faults, limits, the sandbox and what survives a reload."
 weight: 30
 ---
@@ -24,6 +24,7 @@ return {
 | entry | type | when it runs |
 |---|---|---|
 | `initial_state` | a `mission.states` row, or `{region_index = n, spawn_set_hash = h, omit = {...}}` | read once when the script opens |
+| `seed_omit` | a list of up to 32 slots | read once when the script opens |
 | `on_start` | `function(context, state)` | once, the first time the mission starts |
 | `on_load` | `function(context, state)` | instead of `on_start`, when a started mission is opened again |
 | `on_event_<kind>` | `function(context, state, event)` | once per event of that kind |
@@ -40,6 +41,8 @@ Rules:
   generated SDK carries no spawn sets, so the hash is written out. A spawn set picked by hand at
   launch wins over it.
 - `omit` lists up to 32 slots. Their objects stay out of every seed the mission selects.
+- `seed_omit` does the same, and also covers the arrival seed the mission adopts without selecting
+  a state.
 
 ## Event callbacks
 
@@ -50,16 +53,20 @@ Rules:
 | `on_event_player_trigger` | an armed type-31 trigger reported the player |
 | `on_event_trigger_entered` / `on_event_trigger_exited` | a type-30 occupancy monitor changed |
 | `on_event_trigger_state` | a type-30 occupancy monitor sent a report, changed or not |
-| `on_event_squad_state` | a squad's alive count, slot counts, removal flag or objective costs changed |
-| `on_event_entity_spawned` | a squad member count rose |
+| `on_event_squad_state` | a squad's alive count, slot counts, removal flag, alert level or objective costs changed |
+| `on_event_squad_member_lost` | one member slot's count rose; read as a loss, unverified |
+| `on_event_entity_spawned` | never raised yet; no report carries a spawn |
 | `on_event_entity_died` | a squad alive count fell |
 | `on_event_squad_provoked` | the first damage to a watched squad was accepted |
 | `on_event_damage_state` | a damage monitor or a combatant damage pool changed |
-| `on_event_object_state` | a type-4 object changed presence, interaction or owner |
+| `on_event_object_state` | a type-4 object changed presence, interaction, owner or capture plate |
 | `on_event_object_interacted` | a player used a type-4 object; once per object generation |
 | `on_event_device_state` | a device reported new values, or a device request was applied |
 | `on_event_ghost_link_state` | a Ghost scan level changed |
-| `on_event_actor_path_state` | an actor's program or movement level changed |
+| `on_event_hop_on_state` | the client applied a hop-on attach or detach |
+| `on_event_engagement_state` | a type-70 engagement sensor's members or value changed |
+| `on_event_integration` | a Vex sacrifice trigger reported |
+| `on_event_actor_path_state` | an actor's program, movement or passenger delivery level changed |
 | `on_event_scene_finished` | an authored scene reported it finished |
 | `on_event_scene_output` | an authored scene reported one of its `mission.SceneOutput` triggers |
 | `on_event_objective_progress` | an objective task counter rose |
@@ -98,9 +105,9 @@ on the next change.
 | `scene_finished` | silent |
 | `scene_output` | silent; each output raises once per scene run, and a new activation token starts a run |
 | `objective_progress` | silent |
-| `entity_died` | silent |
-| `squad_state` | fires |
-| `entity_spawned` | fires; every nonzero member count counts as a rise from zero |
+| `entity_died`, `squad_member_lost` | silent |
+| `squad_state` | fires, with `initial_observation = true` |
+| `engagement_state` | fires, with `first_report = true` |
 | `device_state` | fires, with `first_report = true` |
 | `object_state` | fires once the object's generation and state are known |
 | `damage_state`, `ghost_link_state`, `actor_path_state` | fire once the level is complete |
@@ -233,8 +240,8 @@ What this means in practice:
 - **No `print`.** Store values in mission variables and read them in game. See
   [Debugging a script](/docs/mission-scripting/debugging/).
 - **No pattern matching.** Use `string.sub`, `string.byte` and `==`.
-- **No random numbers.** Keep your own generator in a variable. See "Random numbers" in
-  [Recipes](/docs/mission-scripting/recipes/).
+- **No `math.random`.** Call `context:random()` for a server random number. See "Random numbers"
+  in [Recipes](/docs/mission-scripting/recipes/).
 - `setmetatable` works, but a metatable with `__gc`, `__mode` or `__close` is refused.
 - `require` takes names made of letters, digits, `_` and single dots only.
 
@@ -249,6 +256,7 @@ runs.
 | mission timers (unless the attempt changed) | module-level tables you filled at run time |
 | the phase | request key handles you kept in Lua |
 | requests not yet delivered | |
+| per-save flags; they also outlive the activity | |
 
 Rules that follow:
 
@@ -295,9 +303,9 @@ swap_all(targets);                      /* all programs together, or none */
 
 - Client reports are delivered in the order the client sent them.
 - One client packet can raise several events. The report callback runs first, then the events
-  derived from it, in this order: fireteam, trigger, Ghost link, object, damage monitor, actor
-  path, squad, combatant damage, device, scene, objective.
-- An incident raises `player_trigger`, then the cinematic events.
+  derived from it, in this order: fireteam, trigger, engagement, Ghost link, object, hop-on, damage
+  monitor, actor path, squad, combatant damage, device, scene, objective.
+- An incident raises `player_trigger`, then `integration`, then the cinematic events.
 - A state report raises `region_changed` after the report itself.
 
 ## Requests are delivered one at a time
@@ -315,8 +323,8 @@ report(effect_result);
 
 - While a request is being delivered, no other event, input or timer runs for this mission.
 - Effect results are delivered after the whole queue is empty.
-- `select_state`, `restart_checkpoint`, `hold_spawn` and `actor_command` finish locally, with no
-  host revision.
+- `select_state`, `restart_checkpoint`, `teleport`, `hold_spawn`, `send_incident` and
+  `actor_command` finish locally, with no host revision.
 
 ### Outcomes
 
@@ -326,6 +334,7 @@ report(effect_result);
 | `refused` | nothing was sent; the preconditions did not hold |
 | `expired` | 60 seconds passed before it was sent |
 | `canceled` | the host dropped it before sending, for example after the client reloaded |
+| `queued` | `send_incident` only: the host accepted the incident into its send queue |
 
 `transport_staged` does not prove the client applied it. For devices, wait for
 `slot:applied{channel}` or `event:applied_request{channel}` instead.
@@ -360,4 +369,18 @@ progress. See [The shared script libraries](/docs/mission-scripting/libraries/).
 `context.activity_role` is `"public"` or `"private"`.
 
 - `fireteam_state` fires only in private activities.
-- `restart_checkpoint` works only in private activities.
+- A public activity refuses `restart_checkpoint`, `teleport` and `select_state` with
+  `retire_placed_props`.
+- `set_channel` and `fire_trigger` work only in private activities (unverified).
+
+A destination with public regions runs your script twice for each player: once as the private
+activity and once as the public one. Each has its own variables and timers. Guard the work that
+must happen once:
+
+```lua
+if context.activity_role ~= "private" then return end
+```
+
+When the public activity has no script, a player trigger or an occupancy report from a public
+region goes to the private activity's mission. It arrives as that player's input, so the private
+script can arm a trigger there and react to it.

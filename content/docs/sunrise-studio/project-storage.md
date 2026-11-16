@@ -45,7 +45,7 @@ bounds. Rotation is a unit quaternion.
 | `StaticInstance` | a static instance row |
 | `Light` | a light transform row |
 | `SpawnPoint` | a spawn row |
-| `TriggerVolume` | a trigger volume row; bounds only |
+| `TriggerVolume` | a trigger volume row; its bounds and its position |
 | `CollisionInstance` | an instance in a static collision compound |
 | `DecoratorInstance` | a SpeedTree decorator record |
 | `Container` | a whole map container; an added placement joins it |
@@ -58,7 +58,7 @@ An edit's `kind` says what it does:
 | kind | what it does |
 |---|---|
 | `PlacementTransform` | sets position, rotation or scale |
-| `TriggerBounds` | sets a trigger volume's bounds |
+| `TriggerBounds` | sets a trigger volume's bounds, its placement position, or both |
 | `AddInstance` | draws one more copy of a static instance row at a new transform |
 | `RemoveInstance` | hides a static instance row; it sets no value |
 | `AddPlacement` | places a static model, named by `model`, in a container |
@@ -155,14 +155,20 @@ A `.tft` file holds:
 - the part of the tag registry that decodes the bytes, so the file still reads after the registry
   changes;
 - an optional game name, `game_name` in the text form, which the build writes as the tag's name in
-  its package, so the game can find the tag by name;
-- optional source details and editor state.
+  its package, so the game can find the tag by name; a tag without one has no name in its package;
+- optional source details, `info`, and editor state.
+
+`info` can name the installed tag the file came from. `source_tag` marks the project's copy of that
+tag, and Studio finds the copy by it. `copy_of` marks a second copy of the same tag, which Studio does
+not find that way. A root tag takes its manifest from either. See
+[Manifests](/docs/sunrise-studio/build-pipeline/#manifests).
 
 A build compiles every file:
 
 1. Each tag name gets a hash from `allocation.json`. A name keeps its hash for good, so references
    and live reloads stay valid. A new project takes its first package from its mod ID, or from its
-   name when it has none.
+   name when it has none. New names take hashes in name order, `.spawn_points` tags first, so spawn
+   points land in the project's first package.
 2. Every reference name becomes a hash. A name with no `.tft` file stops the build.
 3. Each tag is checked against the registry: its size, array headers and pointers.
 4. Each tag also gets a wide hash from the mod ID and its tag name, which the build writes as an
@@ -226,8 +232,8 @@ Studio picks package IDs from the mod ID, so two mods rarely pick the same one. 
 `sunrise-mod-packages` and the mod ID chooses a start; from there IDs run upward and skip installed
 and used ones. The same mod ID and the same installation always give the same IDs.
 
-- `.tft` tags take the first ID, and the next ones when 8,192 entries fill it. `allocation.json`
-  keeps them.
+- `.tft` tags take the first ID, and the next ones when 7,168 tags fill it. The last 1,024
+  entries of each package stay free for the manifests a build adds. `allocation.json` keeps the IDs.
 - The **Package ID** field of a workflow starts on the ID your project used last. A project with no
   added assets starts on the next free ID of the same sequence.
 - Generated object data takes the next free ID after those.
@@ -256,7 +262,8 @@ silently drop edits. Byte deltas in an older project stay byte deltas until they
 ## Saving
 
 Changes save on their own. Each save replaces the manifest atomically. Payload edits that belong
-together publish together.
+together publish together. Payload files are named by their hash and checked when they are read.
+The manifest is written last and flushed to disk, so it commits them.
 
 ## Limits
 
@@ -264,3 +271,4 @@ together publish together.
 - A group holds up to 4096 objects and up to 50,000 collision parts.
 - Trigger volumes and collision instances cannot join a group.
 - Object and group names are one trimmed line of up to 200 characters.
+- A manifest can be at most 128 MiB.

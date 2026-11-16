@@ -1,6 +1,6 @@
 ---
 title: "World geometry and collision"
-date: 2026-11-08
+date: 2026-11-16
 description: "Static map instances, culling, occlusion tomes, level of detail, baked Havok collision, entity physics, hitboxes and the collision filter."
 weight: 86
 ---
@@ -102,6 +102,11 @@ hash table of `{u64 id, u32 slot}`, the map bounds and up to 20 view volumes. On
 holds 6,974 ids over 2,835 tome objects, so several instances share one tome object. The map also
 lists the gate ids, in tome 0's gate order.
 
+An id map registers when its tag loads, keyed by its bubble index. The client has two slots for
+loaded id maps: the current bubble's and one neighbour's during a crossing. A third map writes at
+slot index -1 and overwrites the visibility state, and the client then crashes. So a bubble's
+packages must not load the id maps of other bubbles.
+
 ### The two tomes
 
 An id map names two tomes. They are two bakes of the same map with different settings, and they
@@ -113,6 +118,10 @@ serve different readers:
 | 1 | audio spatial connectivity, object cells |
 
 The id map's object indices fit only tome 0.
+
+Two tables are indexed by tome cluster with no bound check: the tome-1 table's record, whose byte
+`+18` is an audio environment index (`0xFF` for none), and the high-mip cell table (class
+`0x80806F8D`). A tome edit that adds clusters must extend both, or the client reads past them.
 
 The visibility query reads only the tome, the camera, the gate bits and an object filter. No instance
 box or mesh enters it. So occlusion comes only from the bake: a static instance baked as an occluder
@@ -156,6 +165,8 @@ An edit must keep these runtime rules:
 
 - A point lookup returns the cluster, not the cell. The game keeps per-cluster tables, so an edit
   must not renumber clusters.
+- The tile tree needs a stored split for every node, `FLT_MAX` for a leaf. The client reads a split
+  for each node with no fallback to the box middle.
 - Gate order is run-time state. An edit must not add, drop or reorder gates.
 - A camera sees every portal of its own cell, so nothing inside one cell occludes. A new occluder
   blocks only once its cell is split with no portal across it.

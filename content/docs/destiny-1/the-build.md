@@ -1,7 +1,7 @@
 ---
 title: "The build"
-date: 2026-11-08
-description: "The Destiny 1 build these pages describe: PS4 version 1.29, its modules and libraries, and the Xbox One build used for cross-checks."
+date: 2026-11-16
+description: "The Destiny 1 build these pages describe: PS4 version 1.29, its modules, libraries and packages, and the Xbox One build used for cross-checks."
 weight: 5
 ---
 Every fact in these pages is about one build: the PS4 executable of Destiny 1, version 1.29. Other
@@ -69,7 +69,7 @@ These libraries make most of the game's system calls themselves. See
 ### Video
 
 Movies are CRI USM files: CRI MPV 2.100 video with ADX and HCA audio, decoded in software. The game
-imports no Sony video decoder. A read of all 1,647 package files finds 16 USM movies.
+imports no Sony video decoder. All 16 movies in the packages are USM.
 
 Bink is dead code. A function still builds the paths `bink\%s_%d.bik` for `attract_1` to
 `attract_3`, `intro`, `credits` and `story`, but it passes them to an empty function.
@@ -82,6 +82,63 @@ Bink is dead code. A function still builds the paths `bink\%s_%d.bik` for `attra
 | a keyboard or mouse library | pads only; see [The platform layer](/docs/destiny-1/platform-layer/) |
 | a video decoder, microphone input, JPEG or PNG | none of these libraries is imported |
 | `libSceFiber` | the job system runs on plain threads |
+
+## Packages
+
+All game data is in 1,647 package files. The game holds no media outside them. A package is a
+header, an entry table and a block table. Each table is checked against a SHA-1 in the header.
+
+| header offset | field |
+|---|---|
+| `+0x00` | 16-bit value 24 |
+| `+0x04` | 16-bit package id |
+| `+0x06` | 16-bit block mode; 0 means each entry is one plain read |
+| `+0x20` | 16-bit patch number |
+| `+0x22` | 16-bit language: 0 none, 1 English, 2 to 7 the others |
+| `+0xB4`, `+0xB8`, `+0xBC` | entry count, entry table offset, its SHA-1 |
+| `+0xD0`, `+0xD4`, `+0xD8` | block count, block table offset, its SHA-1 |
+| `+0xEC`, `+0xF0`, `+0xF4` | symbol count, offset, SHA-1; 68-byte rows |
+| `+0x13C` | file size |
+
+```c
+struct entry {            /* 16 bytes */
+    uint32_t tag;         /* data tag, schema class id, or 0xFFFFFFFF for most GPU data */
+    uint16_t flags;
+    uint8_t  heap;
+    uint8_t  type;
+    uint64_t location;    /* bits 0-13 block; 14-27 offset in the block, 16-byte units; 28-57 size */
+};
+
+struct block {            /* 32 bytes */
+    uint32_t file_offset;
+    uint32_t stored_size;
+    uint16_t patch;       /* the patch file that holds the bytes */
+    uint16_t flags;       /* bit 0: Oodle-compressed */
+    uint8_t  sha1[20];    /* of the stored bytes */
+};
+```
+
+- A block decodes to at most `0x40000` bytes. An entry can run on into the next blocks.
+- A tag is `0x80000000 | (package_id + 0x400) << 13 | entry_index`. The pool decode is in
+  [Rendering: Handles](/docs/destiny-1/rendering/#handles).
+- Only three shared manifest packages use block mode 0. Their blocks are stored plain and lie back
+  to back, so a plain read gives the same bytes as a block read.
+- The entry flags pick the load handler, in this order: `0x4` high mip, `0x300` movie, `0x100` Havok,
+  `0x200` sound, `0x90` schema, `0x1` GPU data, `0x60` GPU header.
+
+All package files together hold:
+
+| kind | count |
+|---|---|
+| textures | 57,741 |
+| shader headers | 37,451, with 26,402 distinct programs |
+| movies | 16, all USM, 4,413 MiB |
+
+The newest package files hold 159,964 `.wem` sounds, all Vorbis, and 48,399 soundbanks with no sound
+inside.
+
+How block hashes are checked on load is in
+[The platform layer: Package block hashes](/docs/destiny-1/platform-layer/#package-block-hashes).
 
 ## The Xbox One build
 
@@ -115,6 +172,6 @@ what does not is in
 
 ## Not checked
 
-- Whether the packages hold movies in any format other than USM.
+- What the symbol table rows of a package hold.
 - How much of Umbra the build uses.
 - Whether the 29 `OrbShdr` blocks match the Xbox build's 15 HLSL shaders.

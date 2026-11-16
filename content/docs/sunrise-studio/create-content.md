@@ -16,7 +16,7 @@ opens in its category viewer.
 | a category list header | **New** (plus icon) and **Clone** (copy icon), at the right of the title |
 | a row's right-click menu | **Clone...**, with that row as the base |
 | the viewer toolbar, above the pages of the open asset | **New**, **Clone** (the open asset as the base) and **Edit** (pencil icon) |
-| the **All other assets** header | a **New** list: **Texture**, **Static prop**, **Clone material**, **Destination** and **Activity**, then the types Studio cannot write yet |
+| the **All other assets** header | a **New** list: **Texture**, **Static prop**, **Clone material**, **Destination**, **Activity**, **Director entry** and **Door from model**, then the types Studio cannot write yet |
 | **File > New mission script...** | the Mission Graph's **New mission script** dialog |
 
 **Clone** from a list header uses the open asset as the base when it belongs to that category.
@@ -39,8 +39,8 @@ it, or no project is open.
 
 The title bar names the workflow. Some workflows name the button differently, such as **Create
 vendor**, **Compile and create** or **Create exotic weapon**. **Create** stays disabled while any
-problem remains. **Cancel** closes the dialog without a change. Some workflows finish in the background. **Cancel** then turns into
-**Close**, and the work goes on after you close the dialog.
+problem remains. **Cancel** closes the dialog without a change. Some workflows finish in the
+background. **Cancel** then turns into **Close**, and the work goes on after you close the dialog.
 
 ## New or pick existing
 
@@ -71,7 +71,8 @@ has the rule.
 | Armor, Mods and plugs, other item categories, Vendors | [Create items and vendors](/docs/sunrise-studio/create-items/) |
 | Perks | [Edit perk behavior](/docs/sunrise-studio/perk-behavior/) |
 | Guardians | [Guardians](/docs/sunrise-studio/guardians/#new-and-clone): view only, **New** and **Clone** are gray |
-| Enemies and NPCs | [Enemies and NPCs](/docs/sunrise-studio/enemies/) |
+| Enemies and NPCs | [Copy an enemy into a squad](/docs/sunrise-studio/enemies/#copy-an-enemy-into-a-squad) |
+| Entities | [Place an animated entity](/docs/sunrise-studio/new-map/#place-an-animated-entity) |
 | Interface | [Edit CUI screens](/docs/sunrise-studio/cui/) |
 | Texture | [Import and edit textures](/docs/sunrise-studio/textures/) |
 | Material | [Edit materials](/docs/sunrise-studio/materials/) |
@@ -79,6 +80,8 @@ has the rule.
 | Mission script | [Script a mission](/docs/sunrise-studio/mission-graph/) |
 | Destination (in **All other assets**) | [Author map content](/docs/sunrise-studio/new-map/#create-a-destination-from-an-installed-one) |
 | Activity (in **All other assets**) | [Author map content](/docs/sunrise-studio/new-map/#add-an-activity-to-a-destination) |
+| Director entry (in **All other assets**) | [Author map content](/docs/sunrise-studio/new-map/#add-the-destination-to-the-director) |
+| Door from model (in **All other assets**) | [Author map content](/docs/sunrise-studio/new-map/#add-a-door-from-a-model) |
 
 An asset with no category has **Clone** as a plain duplicate. It opens the **Add asset** dialog with
 the asset as the source and a **Create copy** button. The copy is stored as a delta of the asset. It
@@ -125,8 +128,7 @@ The Animation item points at **Assets > Import animation controls...**. See
 [Edit animation controls](/docs/sunrise-studio/animation/).
 
 Categories carry their own reasons on their gray icons. For example, **New** in Enemies and NPCs
-says that no AI, health or loot field is known, and **Clone** there says that entity clone is not
-supported yet.
+says that no AI, hit point or loot field is known, so copy an installed enemy instead.
 [Replace a skinned model](/docs/sunrise-studio/skinned-model/) can create a visual entity on the Hob
 rig profile. [Author map content](/docs/sunrise-studio/new-map/) covers what you can do to a map,
 and [Wide-hash aliases](/docs/sunrise-studio/wide-hash-aliases/) covers native additions.

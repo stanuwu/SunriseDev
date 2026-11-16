@@ -80,14 +80,17 @@ Drag the border between two areas to resize them. A window holds at most 16 area
 | menu | items |
 |---|---|
 | File | **New project**, **Open project...**, **Recent projects**, **New mission script...**, **Save project** or **Save script**, **Close project**, **Close world**, **Sunrise location...**, **Cache...**, **Exit** |
-| Edit | **Undo**, **Redo**, **Convert placement deltas to object edits**, **Shortcuts...** |
+| Edit | **Undo**, **Redo**, **Convert placement deltas to object edits**, **Remove host content**, **Shortcuts...** |
 | Assets | **Export full asset to Blender...**, **Export world to Blender...**, **Import Blender asset...**, **Import skinned model...**, **Export...**, **Export animation...**, **Export editable animation...**, **Import animation controls...**, **Export material to Blender...**, **Export collision...**, **Import collision...**, **Import as delta...**, **Add asset...**, **Edit perk behavior...**, **Resolve asset names** |
-| Build | **Build packages**, **Build and install**, **Update running game**, **Build to folder...**, **Mod details...** |
+| Build | **Build packages**, **Build and install**, **Update running game**, **Build to folder...**, **Bake collision and occlusion**, **Bake all again**, **Mod details...** |
 | View | **Mission Graph**, **Live**, **Items**, **Frame selection**, **Set cursor to selection**, **Wireframe**, **Grid**, **Panels**, **Restore areas**, **Reset layout** |
 | Help | **Licenses**: Studio's own license, and the licenses of the libraries and code it includes |
 
 **Save project** becomes **Save script** while the Mission Graph has focus. A menu item is gray when
 it does not apply, for example an edit command without a project.
+
+**Remove host content** and the two bake commands act on destinations your project made.
+[Author map content](/docs/sunrise-studio/new-map/) covers them.
 
 ## Asset browser
 
@@ -117,7 +120,7 @@ query.
 | package list | All other assets | one package; **All packages** shows every package |
 | **Changed only** | every list, and the category list | only entries the project changed or added; shown with a project open |
 | **New** and **Clone** icons | a category, at the right of the title | create content of that category; see [Create from a category](/docs/sunrise-studio/create-content/) |
-| **New** icon | All other assets | a list of plain asset types: Texture, Static prop, Clone material, Destination, Activity |
+| **New** icon | All other assets | a list of plain asset types: Texture, Static prop, Clone material, Destination, Activity, Director entry, Door from model; Animation is gray |
 
 All filters apply together. **Type** is unavailable until the chosen category has types. A row in a
 category shows the name, coloured by rarity for items, and its type and package. In search results

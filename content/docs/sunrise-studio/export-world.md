@@ -119,8 +119,6 @@ These stay as hidden markers, and the export report lists them:
 - particle systems that draw nothing in Studio either, such as one whose attachment point the
   entity lacks.
 
-The record is small. Altar of Flame bakes 28 emitters into about 250 KB.
-
 ## Limits
 
 - Lights are approximate. Light textures, such as striped cookies, and lights cut to a box or a

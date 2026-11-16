@@ -1,6 +1,6 @@
 ---
 title: "The Activity Host protocol"
-date: 2026-11-08
+date: 2026-11-16
 description: "How the client talks to the Activity Host: the envelope, the message ids, slots, and the Auth and Sense tables."
 weight: 50
 ---
@@ -178,6 +178,8 @@ H is the host and C is the client.
 | 22 | `client_authoritative_data_update` | C->H | client-owned state, including the region it reports |
 | 23 | `client_identity_update` | C->H | the member identity record |
 | 24, 25 | `claim_authority_over_abandoned_entity_slots`, `purge_abandoned_entity_slots` | H->C | 1,024-byte per-bubble authority masks |
+| 26 | `abandon_entity_slots` | C->H | the root records the client gives up in an area it left (below) |
+| 27 | `request_purge_entity_slots` | C->H | the records the client has marked for deletion |
 | 28, 29 | `reset_entity_slot_authority_mask`, `..._acknowledgement` | H->C, C->H | a 32-bit token; the client rebuilds its mask and echoes the token |
 | 30, 31, 32 | `query_entity_slot_authority_mask` and two responses | H->C, C->H | a 32-bit token; the client answers with per-bubble masks, then the full mask |
 | 33 | `abdicate_authority` | C->H | the client gives up authority over a bubble |
@@ -193,6 +195,16 @@ H is the host and C is the client.
 | 56, 57 | `perf_request_kill`, `perf_request_reflect` | H->C | decoded and discarded |
 
 In message 0, slot `i` is byte `i/8`, bit `1 << (i%8)`.
+
+Messages 26, 27 and 33 are three different reports about entity slots:
+
+| message | which records |
+|---:|---|
+| 26 | root records of a departed area whose lifecycle is `0xFF` and whose deletion policy is not 1 |
+| 27 | records marked for deletion; a child is not listed when its parent already is |
+| 33 | the slots of a bubble the client gives up authority over |
+
+None of them asks the host to delete every object in an area.
 
 The nine name-only ids are 9, 17, 35, 36, 42, 51, 53, 55 and 58. Id 17 is named
 `activity_client_keepalive_response`, but the client has no handler for it. The keepalive interval
@@ -319,6 +331,22 @@ client if named. The client does not bound-check field 0.
 With the selector bit clear, the targets are `[field 0, field 1...]`. The payload is decoded with
 the schema the type code selects, so a payload must match the definition it names. Message 19 has no
 acknowledgement.
+
+### The kill incident
+
+The client reports each kill as a message 19 whose field 0 names the global definition `any_kill`
+(name hash `0x324E9A20`, type code 1). Its payload is schema `0x80806442`. Its field widths come
+from that schema's reflection record. Which client code sends it is unverified.
+
+| part | content |
+|---|---|
+| event block | the killing source's equipment slot (5 bits, bias 1) and ability selector (7 bits, bias 1), each with a presence bit; the final blow's damage type (3 bits, bias 1, so -1 is none) |
+| killer, victim | one actor record each: a combatant flag, the actor class name hash, and a 64-bit player key, 0 for a non-player |
+| record list | a 4-bit count of up to nine records |
+| label lists | three lists of up to 15 name hashes each: the killing source's, the killer's and the victim's labels |
+| tail | two 32-bit words, then zero padding to a byte |
+
+Every enemy victim sets the combatant flag. The payload carries no damage amount.
 
 ### `peer_leave_request`, message 15
 
@@ -759,11 +787,11 @@ The Sense fields a host reads:
 |---|---:|---|
 | `.0` | 31 | echo of the Auth spawn generation |
 | `.3` | 6 | members alive now; a fall is the only death signal, with no member identity or cause |
-| `.11.1[i]` | 32 each | members ever created in slot `i`; never decreases within one spawn generation |
+| `.11.1[i]` | 32 each | a per-slot member count for slot `i`, 8 slots; never decreases within one spawn generation |
 | `.12[i]` | 7 each | 24 objective-cost values |
 
-So a squad has fully spawned when the created counts add up to the request, even after some members
-died. The counters reset on a new spawn generation.
+The per-slot counts reset on a new spawn generation. Whether they count members created or members
+lost is unverified.
 
 ### Type 2, `combatant_sensor`
 
@@ -800,10 +828,8 @@ The actor-control block:
 The placement is staged while the component has no actor, and spent once when one appears. The
 transform comes from the referenced object, not from the Auth.
 
-Temperaments select native actor behavior variants. The client merges the six ids with actor,
-squad, gameplay-switch and package inputs, then looks each one up in a table the actor's behavior
-definition owns. The temperament ids have no known names. The installed packages contain 121
-packaged temperament actions, ids 0 to 14 without 13, and every one removes rather than adds.
+Temperaments select native actor behavior variants. How the client merges them is on
+[Actors and AI](/docs/destiny-2/actors-and-ai/#temperaments).
 
 The action program is up to 32 lanes. Each lane picks one client atom. Several match game class
 names:
@@ -920,7 +946,74 @@ Type 67 appears only in Gambit and Crucible content.
 
 A 3-bit count and up to four rows of `{i32 revision, float target, float blend seconds}`. A row whose
 revision differs drives one of the target object's output channels toward the target, clamped to
-`[-100, 100]`, over the blend time. The rows follow the object's authored output-channel order.
+`[-100, 100]`, over the blend time. A blend time at or below 0.0001 s applies the target at once.
+The rows follow the object's authored output-channel order.
+
+### Type 26, `hop_on_sensor`
+
+The Auth is 112 bytes: two bools, four int32, a slot reference and one code-34 predicate. Its
+applier is the only one that compares the body with the stored copy. It copies and marks a change
+only when the bytes differ.
+
+A 6 Hz tick, gated on the component's bubble being current, walks the component's child objects. It
+keeps a child or destroys it, by the slot reference, a counter, and whether the predicate's set holds
+the child. So type 26 removes child objects outside an authored set. What each int32 means is
+unverified.
+
+The Sense is 97 bits: three int32 echoes of Auth revisions and one bool that says whether the owning
+object has a live replication facet. Nothing in it reports a player mounting a vehicle.
+
+### Type 39, `passenger_sensor`
+
+Two fields: a 31-bit passenger command and a slot reference to the passenger. The applier does
+nothing when the reference equals the stored one. Otherwise it releases the previous passenger, but
+only when that one is a type-2 combatant slot, and installs the new one on the owning object. The
+passengers are combatants, not players. Nothing reports back.
+
+### Type 42, `performance_sensor`
+
+The Auth asks an actor to run one of its own state machines.
+
+| field | effect |
+|---|---|
+| `.0.0` u32 | machine name hash, looked up in the actor's `state_machine` ability group; `0x811C9DC5` makes no request |
+| `.0.1` u32 | condition hash that must be in the machine's active hash list before the generation is acknowledged |
+| `.0.2` int32 | generation; while the actor's accepted generation is lower, the client keeps asking to start the machine |
+| `.1` | a 3-bit count of up to four `{u32 name, u32 value}` variable rows, sent as actor commands with no generation gate |
+
+The slot's descriptor names a type-1 squad slot, and the bind reaches every member of that squad.
+The machine names are in the actor's definition, as hashes only. An unknown name starts nothing. All
+369 installed type-42 slots hold the empty hash, so by default they request nothing.
+
+### Type 71, `public_event_sensor`
+
+The sensor watches one player against one event area.
+
+| field | effect |
+|---|---|
+| `.0` int32 | an event state; a type-68 directive that names this slot copies it into its HUD record |
+| `.1` int64 | the message-5 player key of the watched player |
+| `.2` slot reference | the object whose zone list bounds the event area |
+| `.3` float | how many seconds the player may stay outside the area |
+
+The Sense is one byte. It latches 1 once the player has been outside the area longer than `.3`, or at
+once when no player has the key. The latch is one-way. Only a different `.1` re-arms it. A changed
+`.0`, `.2` or `.3` does not.
+
+`.2` must name an object that has a zone list. The client does not check the object's kind. Naming
+the sensor's own slot crashes the client on the first tick. An absent `.2` is safe. Which slot type
+gives a valid area object is unverified.
+
+### Other types, field by field
+
+| type | fields and effect |
+|---|---|
+| 8 `hud_sensor` | the last u32 is a registry key; an exact match selects that HUD row, and 0 matches nothing |
+| 20 `damage_component_sensor` | a slot reference the client asks the damage service about, and an int32 it stores unread |
+| 21 `distance_sensor` | two lists of up to 16 slot references, then three revisions; a change to `.3` rebuilds both lists, `.4` or `.5` one list |
+| 25 `look_trigger_sensor` | a u64 stamp; a stamp newer than the last one fires the authored look trigger |
+| 36 `loot_sensor` | a bool, a slot reference, and an int32 revision; an increase destroys the loot the component holds |
+| 41 `new_user_experience_sensor` | a 7-bit action count and a 5-bit count; both at zero is an empty queue |
 
 ### Type 37, `map_generator_sensor`
 
@@ -988,6 +1081,9 @@ The source is at [github.com/stanuwu/Sunrise](https://github.com/stanuwu/Sunrise
   [Actors and AI](/docs/destiny-2/actors-and-ai/#the-auth-body), such as `+0xB0`.
 - How long the client waits in `shutting_down` after message 15; the timer value is not readable
   statically.
+- Whether type-1 Sense `.11.1` counts members created or members lost.
+- What the four type-26 int32 fields mean.
+- Which slot type gives a valid event area for type 71.
 - Most Auth tables on this page are unverified against a live client.
 
 ## Related pages

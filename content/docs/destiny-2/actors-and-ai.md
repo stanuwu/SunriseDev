@@ -1,7 +1,7 @@
 ---
 title: "Actors and AI"
-date: 2026-11-08
-description: "How client actors get commands and walk, action kinds and rules, sequences, behavior programs, animation graphs, the authored squad spawner, and the class definitions objects are built from."
+date: 2026-11-16
+description: "How client actors get commands and walk, the nav mesh, action kinds and rules, sequences, abilities, behavior programs, animation, the authored squad spawner, and the class definitions objects are built from."
 weight: 90
 ---
 
@@ -9,8 +9,8 @@ The client carries the full AI stack. The client that holds authority over a bub
 actors in it: their commands, path finding and behavior. The Activity Host sends encounter state.
 Whether retail also runs a separate physics or AI host is unknown.
 
-Action and object type names are the game's own. Function and field names are descriptive labels. The 98 actor command selectors have no engine names and are known only by
-number.
+Action and object type names are the game's own. Function and field names are descriptive labels.
+The 98 actor command selectors have no engine names and are known only by number.
 
 For slot types, Auth and Sense, see
 [The Activity Host protocol](/docs/destiny-2/activity-host-protocol/).
@@ -192,11 +192,61 @@ firing point becomes a movement goal is unverified.
 
 ### Nav data
 
-Nav data is package content, loaded per region. A map component registers each nav region's
-polygons and reference frames when it loads, and unregisters them when it unloads. Unregistering
+Nav data is package content, loaded per region. A nav component registers each nav region's
+polygons and reference frame when it loads, and unregisters them when it unloads. Unregistering
 also resets the region's dynamic firing points, jump hints, avoidance volumes and nav links.
 
+There is no per-bubble or per-actor lookup. A polygon query walks every registered region. When the
+reference-frame pool is full, a new region gets no handle and nothing reports it.
+
 The waypoint HUD uses a different system with its own node graph.
+
+### The nav mesh format
+
+The nav mesh is Bungie's own format, not Havok AI. A map places it the way it places an entity:
+
+| tag | class | content |
+|---|---|---|
+| nav holder | `0x80808CB6` | 48 bytes: the nav mesh tag at `+8`, a firing point tag at `+12`, then bounds min and max |
+| nav mesh | `0x80808CB8` | a 16-byte header, then three layers of 208 bytes |
+| firing points | `0x80808CBA` | three 192-byte layers of static firing points |
+
+The install holds 426 nav meshes and 501 holders. The three layers look like one bake for three
+agent sizes: layer 0 has the most polygons. Which layer an actor uses is unverified.
+
+```c
+struct NavLayer {               /* 208 bytes, class 0x80808C88 */
+    uint8_t  pad0[16];
+    uint32_t index;             /* +0x10  0, 1, 2 */
+    uint8_t  pad1[20];
+    ArrayRef polygons;          /* +0x28  60 bytes each, class 0x80808CA2 */
+    ArrayRef vertices;          /* +0x38  6 bytes each: three u16 cells */
+    ArrayRef linkLists;         /* +0x48  16 bytes each: the links that touch one polygon */
+    ArrayRef links;             /* +0x58  76 bytes each */
+    uint8_t  pad2[8];
+    uint32_t treeBuildType;     /* +0x70  1 when the layer has polygons */
+    float    treeScale;         /* +0x74 */
+    uint8_t  pad3[8];
+    float    treeOffset[4];     /* +0x80 */
+    ArrayRef tree;              /* +0x90  Havok MOPP byte code, one leaf per polygon */
+    float    boundsMin[4];      /* +0xA0 */
+    float    boundsMax[4];      /* +0xB0 */
+    float    cellSize[2];       /* +0xC0  0.5 and 0.5 in every layer */
+    uint8_t  pad4[8];
+};
+```
+
+`ArrayRef` is the 16-byte package array reference: a count, then a relative offset.
+
+A vertex is `boundsMin + cell * 0.5` on each axis. A polygon holds six vertex indices
+(`0xFFFFFFFF` for unused), six edge neighbours, a vertex count of 3 to 6, a link list index (-1 for
+none) and two island numbers. A neighbour word is `0x80000000 | layer << 28 | polygon`, or 0 for an
+open edge. The first island joins polygons through neighbours. The second also merges islands that
+links join. Two polygons are connected when their island words match.
+
+The box tree is Havok MOPP code. The client asks it which polygons a box may touch, then tests each
+of those polygons exactly. The client does not check for an empty tree, so a layer with polygons
+needs one. The firing point tag has its own box tree in the same form.
 
 ## The 98 actor command selectors
 
@@ -333,6 +383,24 @@ Global tables have class `0x8080816C`, local tables class `0x8080815F`. An actor
 install holds 9 global and 354 local tables, with 2,174 rows. The path is metadata; the lookup uses
 only the key.
 
+A local table also holds ability groups: 32-byte rows, each a group key and a list of u32 names.
+The groups are lanes keyed by the FNV-1 of their name. 354 tables are installed, with thirteen
+group keys. Eight are named:
+
+| group | hash | tables |
+|---|---|---:|
+| `state_machine` | `0xAFB11A12` | 329 |
+| `melee` | `0xBF39E12B` | 209 |
+| `jump` | `0xE480E089` | 159 |
+| `teleport` | `0x1F992208` | 150 |
+| `grenade` | `0xC20DD425` | 75 |
+| `boost` | `0x8E6FFB46` | 41 |
+| `dropship` | `0x07EBF354` | 5 |
+| `spider_tank` | `0x500BB361` | 3 |
+
+The `state_machine` group lists the machines the type-42 slot can start. Its names are authored
+per actor and ship only as hashes. Which row the AI picks at run time is unverified.
+
 A sequence resource names a config that pairs an animation action with a voice action. The two
 keys are independent. For example, `new_target` plays animation `new_target` and voice
 `target_sighted`.
@@ -394,6 +462,21 @@ A condition is an event or the end of playback. The event names are FNV-1 hashes
 An animation definition (class `0x808036F6`) also holds named rows of 32 bytes. Each row maps a
 name hash at `+0x10` to a clip index at `+0x18`. A clip lists its events. An event can name an
 audio event tag.
+
+### How an actor picks a clip
+
+A clip is picked by a query key, not by the clip's own name. The actor's sequence selector component
+(resource class `0x8080344B`) names the animation definition at `+144` and a query table at `+156`.
+
+1. A query key is the FNV-1 hash of an action name, such as `flinch` or `fire_1`.
+2. A kind-1 query holds one weighted set of name rows.
+3. A kind-2 query holds a tag tree and several sets. The tree picks one set from the actor's tags:
+   weapon (`rifle`, `shock_pistol`), movement (`sprint`), surface (`floor`, `ceiling`) and actor
+   (`dreg`, `captain`).
+4. A set row names a definition name row by index. The name row names the clip.
+
+Queries reach name rows by index, so a name row's own hash is not a lookup key. This chain is read
+from the packages. The code that issues each key is unverified.
 
 ## The authored squad spawner
 
@@ -507,18 +590,11 @@ Rule names fit the values: patrol rules use 2, reinforcement rules use 1.
 
 ### What the squad reports
 
-The squad's Sense body goes back to the host. It carries a generation echo, the alive member
-count, members ever created per slot, and objective costs.
-
-The alive count is recomputed on each report by checking each member's handle. There is no death
-event in this build. The host sees a death only as a fall in the alive count, with no member
-identity and no cause.
-
-A bound actor's `combatant_sensor` Sense also reports its primary and secondary damage-pool
-fractions, as seven-bit values from 0 to 1. A fraction below one shows the actor took damage. It
-carries no attacker or cause, and a small hit can leave the quantized value unchanged. The object
-sensor slot reports a per-object spawn and death on its own Sense; see
-[The Activity Host protocol](/docs/destiny-2/activity-host-protocol/).
+The squad's Sense body goes back to the host. The alive count is recomputed on each report by
+checking each member's handle. There is no death event in this build. The host sees a death only as
+a fall in the alive count, with no member identity and no cause. The Sense fields, and the
+combatant and object Sense that report damage and per-object death, are on
+[The Activity Host protocol](/docs/destiny-2/activity-host-protocol/#type-1-squad_sensor).
 
 ## Class definitions
 
@@ -573,9 +649,12 @@ character record.
 An enemy's display name, such as "Vandal" or "Taken Knight", is not in the investment tables. It
 comes from the class definition: the combatant component's config references a record of class
 `0x8080815F`, whose `+0x08` is a localized string hash. 354 such records exist and 128 distinct names
-resolve, covering the ordinary roster and bosses such as "Nightmare of Crota, Son of Oryx". A
-record's hash resolves without a string bank, so a hash that two containers use stays ambiguous. The
+resolve, covering the ordinary roster and bosses such as "Nightmare of Crota, Son of Oryx". The
+record holds no string bank. Every installed enemy name sits in one bank, `activity_global_strings`,
+which the global activity resources list. That the name plate searches this bank is assumed. The
 record has no known race or faction field.
+
+This record class is the same local sequence table described under "Sequence tables" above.
 
 ## Open questions
 
@@ -584,6 +663,7 @@ record has no known race or faction field.
 - The native binding behind a spawn point and its lifetime.
 - How the retail host sets a guard's "neutral until attacked" state, and what each temperament id
   means.
+- Which nav layer an actor uses, and what a nav link's four points and flags mean.
 
 ## Related pages
 

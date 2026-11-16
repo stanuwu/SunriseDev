@@ -312,7 +312,8 @@ the new motion's key moments near the base clip's.
 - If the project or the installation changes while Create runs, Create stops. Press **Create exotic
   weapon** again.
 - The copied catalyst socket type keeps the base weapon's unlock flag.
-- The base weapon's clip sound and effect events stay on their frames.
+- The base weapon's clip sound and effect events stay on their frames. See
+  [Author the first-person arms](#author-the-first-person-arms).
 
 These parts are WIP:
 

@@ -1,6 +1,6 @@
 ---
 title: "Your first script"
-date: 2026-10-15
+date: 2026-11-16
 description: "From an empty folder to a running, reloadable mission script."
 weight: 10
 ---
@@ -142,7 +142,8 @@ Then pick the **Mission state** page. You should see `hello = started`, and `las
 `regions_seen` once you move between areas.
 
 You can also turn on the **Mission Script** overlay on the **HUD** page. It shows each running
-script, its phase, its file and its last error, on screen at all times.
+script, its phase, its file and its last error, on screen at all times. The **Mission Variables**
+overlay on the same page shows each variable change as it lands.
 
 ## Step 7: change it and reload
 
@@ -150,9 +151,9 @@ script, its phase, its file and its last error, on screen at all times.
 2. On the **Script** page, press **Reload script**.
 
 The button reloads every running script. The runtime opens the new script next to the old one,
-then swaps them at a safe point. Your variables stay. The mission has already started, so `on_load` runs instead of `on_start`. If the
-new script fails, the old one keeps running. The button shows the error. Add an `on_load` when you
-need it:
+then swaps them at a safe point. Your variables stay. The mission has already started, so
+`on_load` runs instead of `on_start`. If the new script fails, the old one keeps running. The
+button shows the error. Add an `on_load` when you need it:
 
 ```lua
 on_load = function(context, state)

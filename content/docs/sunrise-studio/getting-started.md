@@ -107,7 +107,8 @@ A project holds no installation paths and no local preferences, so it can be sha
 
 ## Launch options
 
-`Sunrise Studio.exe` accepts these options.
+`Sunrise Studio.exe` accepts these options. It also has options for capture and diagnostics, which
+are not listed here.
 
 | option | effect |
 |---|---|

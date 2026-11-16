@@ -5,9 +5,15 @@ weight: 225
 group: "Guides"
 ---
 The **Audio** page opens installed events, banks and streams. You can play a track, export it, and
-preview how the game's music system would mix it. Audio is view only. This page writes nothing into
-packages, and **New** and **Clone** in the **Audio** category are gray. To change sounds in game, see
-[Replace the weapon's sounds](/docs/sunrise-studio/exotic-weapon/#replace-the-weapons-sounds).
+preview how the game's music system would mix it. This page writes nothing into packages, and
+**New** and **Clone** in the **Audio** category are gray. New sounds come from two other places:
+
+- a weapon's sounds; see
+  [Replace the weapon's sounds](/docs/sunrise-studio/exotic-weapon/#replace-the-weapons-sounds);
+- a World Import Bundle's sounds and music; see
+  [Sounds](/docs/sunrise-studio/world-import-bundle/#sounds) and
+  [Music](/docs/sunrise-studio/world-import-bundle/#music).
+
 [Audio internals](/docs/sunrise-studio/audio-internals/) has the timing rules.
 
 Studio decodes and mixes audio itself. It needs no other program.
@@ -147,7 +153,7 @@ not simulate the game's state changes.
 - The music timeline refuses random step playlists and randomized loop counts. A composition plays
   one pick of a random step playlist instead, not the game's random choice.
 - Full Wwise engine playback is not implemented.
-- Sound authoring covers weapon sounds only. See [Replace the weapon's sounds](/docs/sunrise-studio/exotic-weapon/#replace-the-weapons-sounds).
+- Sound authoring covers weapon sounds and World Import Bundle sounds and music only.
 - A composition or timeline longer than 20 minutes is refused.
 - The media of one selection, and each decoded WAV, are limited to 512 MiB.
 - Only Wwise Vorbis and 16-bit PCM play. See [Media Studio cannot play](#media-studio-cannot-play).

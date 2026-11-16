@@ -1,6 +1,6 @@
 ---
 title: "The platform layer"
-date: 2026-11-08
+date: 2026-11-16
 description: "The engine's own operating-system layer: threads, locks, time, memory, files, sockets, input, audio, crash handling and the retail log."
 weight: 10
 ---
@@ -88,19 +88,26 @@ How game time is counted from this clock is in
 
 ## Memory
 
-The engine builds five heaps at start-up. Each takes a 112-byte entry in one table.
+The engine builds five heaps at start-up. Each takes a 112-byte entry in one table. One more heap,
+"Tag Memory", holds the package index.
 
-| heap | type |
-|---|---|
-| 0 | 0, CPU |
-| 1 | 0, CPU |
-| 2 | 1, GPU-visible |
-| 3 | 0, CPU |
-| 4 | 0, CPU |
+| heap | type | reserved | committed in play |
+|---|---|---|---|
+| 0 | 0, CPU | 3,072 MiB | about 767 MiB |
+| 1 | 0, CPU | 100 MiB | about 13 MiB |
+| 2 | 1, GPU-visible | 2,900 MiB | about 2,461 MiB |
+| 3 | 0, CPU | 15 MiB | 15 MiB |
+| 4 | 0, CPU | none | none |
+| Tag Memory | 0, CPU | 256 MiB | 150 MiB |
 
 - A heap reserves a named range, aligned to 64 KiB, then commits PS4 direct memory into it.
 - Type 1 is GPU-visible memory. On the PS4 a CPU address is also a GPU address. The Xbox build marks
   the same heap as graphics memory.
+- Heap 2 is mapped write-combined, so the CPU reads it slowly. The engine is assumed to be built
+  not to read it.
+- Heap 2 reaches its size before the title screen and does not grow in orbit or patrol.
+- **No heap gives memory back.** The peak is the committed size.
+- Tag Memory is set up to refuse later growth. Its one attempt to grow fails by design.
 - The engine has two allocators, aligned to 256 and 128 bytes. Their second argument is a stats id;
   14 means graphics.
 - Command buffers come from heap 0, so per-draw constants live there, not in the GPU heap.
@@ -154,6 +161,29 @@ Package blocks that carry a stored hash are checked on the I/O thread.
 The block record holds the buffer at `+0`, the computed hash at `+32`, the file index at `+96`, the
 offset at `+104`, the length at `+108` and the stored hash at `+116`.
 
+Blocks go through a ring of 4 block records of 176 bytes. Each owns a fixed 256 KiB read buffer.
+
+| state at `+136` | step |
+|---:|---|
+| 1 | issue the read |
+| 2 | reading |
+| 3 | hash and decode |
+| 4 | done |
+| 5 | its requests completed |
+
+- A failed read is issued again, up to 4 times.
+- The hash job and the decode job run on the job system. The decode job waits for the hash and
+  skips the decode after a mismatch.
+- Nothing writes a read buffer after its read. The hash reads it, and Oodle copies out of it.
+
+### What runs during play
+
+Counted over title, orbit and patrol:
+
+- The temporary-data check runs once, at boot. It opens, writes, closes and deletes one file.
+- Oodle's platform code runs only at boot.
+- Havok's file system and its semaphore waits make no calls.
+
 ## Sockets
 
 The engine has a bank of 20 BSD socket functions: socket, send, recv, close, select, recvfrom,
@@ -197,6 +227,8 @@ connect, bind, sendto and others. It has 52 call sites. The Destiny 2 PC build h
 ## Where PS4 assumptions sit in the engine
 
 - GPU-visible memory is CPU memory at the same address.
+- GPU descriptors keep part of an address: a texture descriptor 40 bits, a buffer descriptor 44.
+- The bundled C library refuses a heap that ends past `0xFC00000000`, the PS4 user address limit.
 - Thread priorities and affinity assume six cores and FIFO priorities.
 - The time stamp counter is the engine clock.
 - Fios2 operations carry attributes and a completion callback. Files are also referred to by index.

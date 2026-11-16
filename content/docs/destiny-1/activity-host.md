@@ -1,6 +1,6 @@
 ---
 title: "The Activity Host"
-date: 2026-10-15
+date: 2026-11-16
 description: "How Destiny 1 splits a mission between the Activity Host, the physics peer and the clients, and what the client's own code shows about joining, leases and authority."
 weight: 40
 ---
@@ -33,8 +33,8 @@ Architecture* at [GDC 2015](https://www.gdcvault.com/play/1022246/Shared-World-S
 
 The talk's figures, such as the 10 Hz rate and the memory budgets, are about Destiny 1 only.
 
-In Destiny 1 the physics host ran on a player's console. Bungie moved it into its data centers for
-Destiny 2, beside the Mission Host
+In Destiny 1 the physics host runs on a player's console. In Destiny 2 it runs in Bungie's data
+centers, beside the Mission Host
 ([This Week at Bungie, 25 May 2017](https://www.bungie.net/7/en/News/article/45919/undefined)).
 
 ## Activity messages
@@ -122,7 +122,7 @@ So 0 has no proved meaning such as passive or aggressive.
 The client class `c_squad_sensor_authority_change_observer` keeps squad sensor bindings in step
 with authority. It checks the current authority and reconciles or clears the bindings.
 
-## Open questions
+## Not checked
 
 - The bit layouts of the authority mask and query messages.
 - The timer and storage behind the acknowledgement retries.

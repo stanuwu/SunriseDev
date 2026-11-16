@@ -70,16 +70,21 @@ nothing.
 
 New item and vendor entries are in no dependency record. The client requests item, vendor and string
 records by tag handle, so they do not need one. One case needs a manifest instead: a new item that
-is a socket plug of an item whose bucket byte at `+184` is 2 or less. The Collections code reads plug definitions early, so the build adds such plugs and
-their displays to the `investment_globals` manifest `0x81A2926F`. [How a build works](/docs/sunrise-studio/build-pipeline/#manifests) has the
-rule.
+is a socket plug of an item whose bucket byte at `+184` is 2 or less. The Collections code reads
+plug definitions early, so the build adds such plugs and their displays to the
+`investment_globals` manifest `0x81A2926F`.
+[How a build works](/docs/sunrise-studio/build-pipeline/#manifests) has the rule.
 
 ## A new vendor
 
 A new vendor is two new records and two paired index rows, which patch the installed index tables. It
 gets a new identity hash, its own name and subtitle, and its own sale rows. Its icon can come from
-another vendor. It keeps its base's categories, conditions and policies. The chosen interaction is
+another vendor. It keeps its base's categories, conditions and policies. A chosen interaction is
 redirected to it.
+
+A copied vendor NPC gets its own interaction config. The vendor hash in that copy picks the vendor
+the NPC opens. The installed NPC's config is not changed. The entity you copy must hold exactly one
+vendor interaction.
 
 ## A new sandbox perk
 
@@ -162,5 +167,5 @@ that breaks any rule below.
 - Whether the client accepts a row appended to an installed index table.
 - Whether the game accepts the same English data in all 13 language slots of a bank.
 - Which reader uses a bank index row's name hash.
-- New string banks have not run in game.
-- Clones of items other than the exotic weapon flow have not run in game.
+- Whether new string banks work in game.
+- Whether item clones other than the exotic weapon flow work in game.

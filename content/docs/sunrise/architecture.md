@@ -1,12 +1,13 @@
 ---
 title: "How Sunrise is built"
-date: 2026-11-08
+date: 2026-11-16
 description: "The parts, threads and startup order of the Sunrise DLL."
 weight: 10
 ---
 Sunrise is one DLL. The game loads it in place of its Steam API library. Inside the game process it
 is two things at once: a client mod that hooks the game, and a local server that answers the game's
-network traffic. Nothing leaves the machine unless you point it at an external server.
+network traffic. Nothing leaves the machine unless you turn on [co-op](/docs/sunrise/co-op/) or
+point it at an external server.
 
 ## How the game loads it
 
@@ -76,7 +77,7 @@ The game loads Sunrise as its Steam library, so Sunrise must answer every Steam 
 
 | folder | what it owns |
 |---|---|
-| `interfaces/` | the Steam interfaces the game asks for: apps, DLC, app ticket, friends, matchmaking, rich presence, user stats, networking |
+| `interfaces/` | the Steam interfaces the game asks for: apps, DLC, app ticket, friends, invitations, lobby chat, matchmaking, rich presence, user stats, networking |
 | `runtime/` | the exports, the callback queue, and the per-frame pump |
 
 The per-frame pump is where the client layer attaches and the server thread starts.
@@ -120,6 +121,8 @@ to send.
 | `protobuf/`, `encoding/`, `compression/` | protobuf, the bit-packed codec, and Oodle |
 | `content/` | the package reader and its mod overlay, named tags, the package tables, the package merge and config bake writers, and the CUI checks for mod config bindings |
 | `gameplay/` | the peer transport: association, DTLS records, NAT, peer and group messages |
+| `profile/` | the public profile a co-op player publishes to the others |
+| `studio/` | the layouts of the Sunrise Studio shared-memory links |
 | `runtime/` | loads the package name catalog on the first boot |
 
 The formats are described in the [Destiny 2](/docs/destiny-2/) section.
@@ -138,6 +141,8 @@ State is what the server knows about the world. It holds facts, not protocol.
 | `content_manifest/` | the scan of the installed packages, its cache, and the rows mods add |
 | `content/` | the name-to-definition catalog read from the installed content |
 | `mods/` | the [mod](/docs/sunrise/mods/) loader: discovery, manifests, load order, package checks, merges, mod config |
+| `rewards/` | the reward resolver: what an engram, a record or a pursuit pays |
+| `coop/`, `social/`, `network/` | [co-op](/docs/sunrise/co-op/): the compatibility record, link keys, reward events, friends, invitations, chat and peer routes |
 | `matchmaking/`, `gameplay/`, `steam/` | matchmaking config, replicated entity state, local Steam data such as rich presence and achievements |
 | `runtime/` | starts the state, and holds the per-run values such as session tokens |
 
@@ -150,13 +155,13 @@ The server answers the game. It reads requests, asks state, and uses middleware 
 | folder | what it owns |
 |---|---|
 | `http/` | the SignOn answer |
-| `transport/` | the BAP listener: a nonblocking TCP socket on loopback, 8 slots |
-| `bap/` | one session per connection, the plaintext and encrypted routes, and every push |
+| `transport/` | the BAP listener: a nonblocking TCP socket, 128 slots |
+| `bap/` | one session per connection, the plaintext and encrypted routes, every push, and the co-op guest proxy in `proxy/` |
 | `web_service/` | the ws RPC handlers: equip, dismantle, vendors and the rest |
 | `activity/` | the Activity Host and the mission script runtime |
 | `gameplay/` | the gameplay UDP endpoint and its peer protocol |
 | `runtime/` | the server thread and its service slice |
-| `studio/` | the command side of the [Sunrise Studio link](#the-sunrise-studio-link): mod script and package reloads, tag patches, Reload bubble |
+| `studio/` | the server side of the [Sunrise Studio link](#the-sunrise-studio-link): mod script and package reloads, tag patches, Reload bubble, and account edits |
 | `ui/` | the Activity Host menu page and its World and Packets windows |
 
 See [The Activity Host](/docs/sunrise/activity-host/) and [Mission scripting](/docs/mission-scripting/).
@@ -198,6 +203,7 @@ Sunrise keeps its files in one folder, `Sunrise`, beside the DLL. For a normal i
 | `logs/sunrise.log` | the log, when the file log is on |
 | `cache/` | caches built from the installed packages and mod packages |
 | `cache/mods/` | merged and configured mod package files; `cache/mods/remap/<mod id>/` holds packages moved to free IDs |
+| `cache/platform_identity.bin` | the Steam id made for a [short co-op file](/docs/sunrise/settings-and-logs/#the-short-co-op-form) |
 | `data/investment.sqlite3` | the persistent SQLite database |
 | `sdk/` | the generated activity SDK, with `sdk/catalog.bin` and `sdk/lua/` |
 | `scripts/` | your mission scripts |
@@ -234,14 +240,15 @@ core::initialize(module):          /* each step must succeed, or every earlier o
         initialize_activity_sdk();        /* keys on the installed packages only */
     investment::store::initialize();  /* opens or creates the save database, then checks it */
     initialize_cheat_session();    /* in-memory save copy for a cheat mod or client.cheats */
+    if (multiplayer) coop::compatibility::initialize();  /* hashes the DLL and every mod file */
     state::initialize();           /* account and build data */
     middleware::initialize();      /* package name catalog, first boot only */
     server::initialize():
         activity::mission::initialize();  /* mission script runtime */
         register_http_consumer(http::consume);
         register_bap_consumer(bap::consume);
-        transport::initialize();   /* BAP listener on 127.0.0.1:bap_port; a failure only warns */
-        gameplay::initialize();    /* gameplay UDP endpoint; a failure only warns */
+        transport::initialize();   /* BAP listener; solo: a failure only warns, co-op: fatal */
+        if (!guest) gameplay::initialize();  /* gameplay UDP endpoint; a host needs it */
         server_ui::initialize();   /* Activity Host page */
     client::initialize();          /* SDK worker setup, saved page values, client pages */
 
@@ -273,7 +280,7 @@ answers, so the game must not be the server's clock.
 | thread | what runs on it |
 |---|---|
 | the game thread that calls `SteamAPI_RunCallbacks` | hook activation, Steam callback delivery, and the client content workers' `service` calls |
-| the server thread | one service slice every 10 ms: BAP transport, Activity Host, mission scripts, gameplay endpoint |
+| the server thread | one service slice every 10 ms: co-op links, BAP transport, Activity Host, Studio links, mission scripts, gameplay endpoint |
 | the game thread that sends an HTTP request | the SignOn answer, built in place by `server::http::consume` |
 
 The server owns its thread (`src/server/runtime/server_runtime.cpp`). The frame pump calls
@@ -287,11 +294,13 @@ while (WaitForSingleObject(stop_event, 10) == WAIT_TIMEOUT) {
 }
 
 void server::service(uint64_t now) {
+    bap::service(now);                 /* co-op: guest links to the host, host friends and chat */
     transport::service(now);           /* accept, read, route frames, write answers */
     activity::host::service(now);
     studio::service(now);              /* the Studio command link; timed with the mission stage */
+    studio::service_investment(now);   /* the Studio investment link */
     activity::mission::service(now);   /* mission scripts and script reloads */
-    gameplay::service(now);
+    gameplay::service(now);            /* not on a co-op guest */
 }
 ```
 
@@ -344,7 +353,8 @@ server's listener (`src/server/transport/bap_listener.cpp`) waits on the BAP por
 
 On each server slice the listener:
 
-1. Accepts a waiting connection into a free slot. There are 8 slots.
+1. Accepts a waiting connection into a free slot. There are 128 slots: 4 for each of up to 32
+   players. A co-op host binds `server.bap_bind` and refuses a peer outside the local network.
 2. Reads what the socket has.
 3. Splits the stream into frames and passes each one to `bap::consume`.
 4. Writes the answer back.
@@ -385,6 +395,14 @@ mapping when Studio's heartbeat goes stale. The link is off unless `core.studio_
 | camera, world, object and animation links | `src/client/diagnostics/studio/` | the game's camera callback | publishes snapshots; reads only |
 | CUI link | `src/client/diagnostics/studio/` | the game's UI frame, after the game's own UI update | copies the open CUI screens and one widget tree; reads only |
 | command link | `src/server/studio/` | the server thread, right before the mission scripts run; tag requests run on a worker thread | takes one request at a time and answers it once |
+| investment link | `src/server/studio/` | the server thread, after the command link | reads and edits the account; answers each request once |
+
+The investment link serves the account views of Studio's Live tab. It reads the inventory, the
+Season pass and the held pursuits. It can grant an item, set a quantity or the seasonal XP, claim
+or reset a Season pass reward, and set or complete a pursuit's objectives. Each edit names the
+account state it was read against, and is refused when that state has moved. The game gets each
+change the same way as a change the player made; see
+[Accounts, characters and saves](/docs/sunrise/save-data/).
 
 The command link takes five kinds of request. Each names one mod. `reload_mod`, `reload_tags` and
 `patch_tags` need that mod to have loaded this session.
@@ -395,7 +413,7 @@ The command link takes five kinds of request. Each names one mod. `reload_mod`, 
 | `reload_tags` | reloads the packages of every mod and answers for each changed tag |
 | `patch_tags` | the same, and also keeps the new numbers of each tag for its next load, or writes them into the copy the game holds |
 | `query_resident` | says for each tag whether the game holds it now, with a CRC-32 of its bytes |
-| `reload_bubble` | sets a forced destination to the bubble the player is in now |
+| `reload_bubble` | loads the player's region again, or sets a forced destination to it; see [Package changes in a running game](/docs/sunrise/mods/#package-changes-in-a-running-game) |
 
 After a tag request, Sunrise drops the build data the changed tags feed, so it is rebuilt from the
 new packages. The answers are in

@@ -12,6 +12,8 @@ exports it. Studio imports every surface it can encode and lists the rest by nam
 - Install the [Blender add-on](https://github.com/stanuwu/SunriseBlenderPlugin). See
   [Edit an asset in Blender](/docs/sunrise-studio/blender-round-trip/#install-the-blender-add-on).
 - Use PNG images, one UV set, repeat wrapping and backface culling in your materials.
+- For cut-out leaves or fences, set the material's blend mode to alpha clip, so it exports as an alpha
+  mask. Alpha blending has no import path.
 
 ## Export from Blender
 
@@ -52,9 +54,9 @@ silently.
 | UVs | the first UV set |
 | normals | yes; missing normals are generated from the faces |
 | tangents | generated from the UVs; authored tangents have no encoder |
-| textures | PNG images, as RGBA8 2D textures with one mip |
-| materials | opaque base color, metallic, roughness and tangent normals |
-| vertex colors | no |
+| textures | PNG images, as BC7 or BC4 2D textures with a full mip chain |
+| materials | base color, metallic, roughness, tangent normals, emission and alpha masks |
+| vertex colors | yes, the first color set; they multiply the base color |
 | skin weights | no; use [Replace a skinned model](/docs/sunrise-studio/skinned-model/) |
 | skeleton, animations, morph targets, particles | no |
 
@@ -63,31 +65,47 @@ and point and line primitives are dropped.
 
 ## How materials convert
 
-Studio clones one checked opaque game material and fills it from your glTF material.
+Studio clones one of three checked game materials for each glTF material:
+
+| glTF material | game material |
+|---|---|
+| opaque, on a primitive without vertex colors | opaque: color, surface and normal textures, and emission |
+| opaque, on a primitive with vertex colors | vertex color: color and normal textures, times the vertex color |
+| alpha mode **MASK** | alpha test: color, mask and normal textures, and its own shadow caster |
+
+A material used on primitives with and without vertex colors becomes two game materials.
 
 | glTF input | game input |
 |---|---|
-| base color texture and factor | slot 0 color |
-| metallic texture and factor | slot 1 red |
-| roughness texture and factor | slot 1 green, as smoothness |
-| normal texture and scale | slot 2, red and green |
+| base color texture and factor | the color texture |
+| base color alpha and factor | the mask texture, for an alpha-masked material |
+| alpha cutoff | the cutoff the mask and its shadow test against; 0.5 by default |
+| metallic texture and factor | surface texture red, opaque only |
+| roughness texture and factor | surface texture green, as smoothness, opaque only |
+| emissive factor and texture | the emission color, masked by the largest channel of the texture, opaque only |
+| normal texture and scale | the normal texture |
 | no normal texture | a flat normal |
 
 These are refused, or omitted with Skip:
 
-- alpha blending and alpha masks
-- emission and occlusion textures
+- alpha blending
+- emission on an alpha-masked material
+- occlusion textures
 - double-sided shading
 - extra UV sets, texture transforms and texture extensions
 - nearest filtering and non-repeat wrapping
 - material extensions
 - images other than PNG
 
+The vertex color material reads no metallic or roughness input. Whether each game material shows its
+inputs as Blender does is unverified in game.
+
 [Native authoring profiles](/docs/sunrise-studio/authoring-profiles/#original-asset-materials) has
 the exact conversion.
 
 ## What you get
 
-One model with one part per primitive, and per material one material, its constants and three
-textures. Each part keeps its own material. The model has the same limits as a static prop. See
-[Add a static prop](/docs/sunrise-studio/static-prop/#limits).
+One model with one part per primitive. Parts of one game material kind share one buffer group. Each
+part keeps its own material, casts a shadow and draws at every level of detail. Each material brings
+its textures, and the opaque and vertex color ones a constant buffer. The model has the same limits as
+a static prop. See [Add a static prop](/docs/sunrise-studio/static-prop/#limits).

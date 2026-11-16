@@ -75,8 +75,14 @@ entry brings its own dependencies. Socket dependencies always go to `investment_
 build.
 
 A new root entry gets a manifest of its own. The build copies the manifest of the installed root it
-was cloned from, adds the new root's resident closure, and writes it into the same new package. The
-receipt lists it under `rootManifests`.
+was cloned or copied from and writes it into the same new package. The receipt lists it under
+`rootManifests`.
+
+- The new root's resident closure joins it. The closure stops at every other bubble definition, as
+  in an installed manifest: a bubble's content loads with the bubble, not with the map.
+- An installed entry that the source root reached and the new root no longer reaches leaves it. So
+  do the source root and its manifest, unless the new root still reaches them.
+- An installed entry that the walk cannot see stays.
 
 ## Wide-hash aliases
 
@@ -244,16 +250,15 @@ and size of each entry the mod serves, by package file.
 A full build of the same project serves the same bytes as the chain of generations.
 
 The game reads SDK modules, `activity_sdk.pack`, `mod.json` and the list of packages once at boot.
-A changed `activity_sdk.pack`, a new package, a new entry, a package the project no longer builds or
-a dependency record change also needs a restart.
-In those cases the update writes nothing and asks for **Build and install** with the game closed.
-The mod must be installed once before it can be updated. Exactly one game must run from this
-installation.
+So a change to one of them, a new entry, or a dependency record change cannot be sent to a running
+game. [Update a running game](/docs/sunrise-studio/build-and-install/#update-a-running-game) lists
+these cases.
 
 ## Limits
 
 - A startup replacement cannot install as a mod.
 - A record change that is not an addition cannot merge with another mod's patch of that package.
 - A patch number stays below 255.
-- A package holds at most 8192 entries and 16384 blocks.
-- A package holds at most 1,000,000 alias rows.
+- A package holds at most 8,192 entries and 16,384 blocks.
+- A package holds at most 1,000,000 alias rows. See
+  [Wide-hash aliases](/docs/sunrise-studio/wide-hash-aliases/#rules).

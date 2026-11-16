@@ -7,10 +7,9 @@ groups: ["Start here", "Guides", "How it works"]
 ---
 
 ### Warning
-> Studio is an alpha, and most of its edits may not work in game. Two are checked: a scaled static
-> object on `pvp_sabre` loads, draws, collides and culls; and a destination copied from the EDZ,
-> with a static placed from a bundle, launches from Custom Launch. A feature known to be broken or
-> only partly working carries a **WIP** tag in Studio. Hover the tag to see what is wrong.
+> Studio is an alpha, and many of its edits may not work in game. Each guide says which of its
+> steps work in game. A feature known to be broken or only partly working carries a **WIP** tag in
+> Studio. Hover the tag to see what is wrong.
 
 Sunrise Studio is a Windows editor for the Destiny 2 build that Sunrise runs. It reads the packages
 of the installed game directly, so the game does not need to run. Studio shows maps, missions and
@@ -25,7 +24,8 @@ Start with [Getting started](/docs/sunrise-studio/getting-started/), then read
 |---|---|
 | Browse | browse by category, such as items and enemies, each with its own viewer; dress [guardians](/docs/sunrise-studio/guardians/) in armor; search any package entry by name or tag |
 | Maps and missions | open a whole map or mission in 3D with the game's own shaders |
-| Destinations | copy an installed destination with the bubbles you choose, as a new destination with its own free-roam activity |
+| Destinations | copy an installed destination with the bubbles you choose, as a new destination with its own free-roam activity; place a [World Import Bundle](/docs/sunrise-studio/world-import-bundle/) in it; add it to the Director |
+| Entities | place a new or copied animated entity, or a door, in a destination your project made; make a squad spawn a copy of an installed enemy |
 | Placement | move, rotate and scale placed objects and groups of them; copy or remove static objects; edit trigger bounds |
 | Collision | view, export and edit static collision; add new shapes |
 | Assets | read properties, references and bytes; edit every field the tag registry describes |
@@ -37,14 +37,15 @@ Start with [Getting started](/docs/sunrise-studio/getting-started/), then read
 | Items and vendors | edit stats, perks, perk behavior, sockets and prices; create items, exotic weapons and vendors from installed ones |
 | Mission scripts | build and edit mission scripts as a node graph or as Lua |
 | Audio | play, export and audition Wwise audio; replace a weapon's sounds with WAV files |
-| Live | follow a running game: its camera, map, objects and animation |
+| Live | follow a running game: its camera, map, objects, animation and UI screens |
 | Mods | build packages, install the project as a Sunrise mod, update a running game |
 
 ## What Studio cannot do
 
-- Create a new map, activity, combatant, audio bank or animation clip from nothing.
-- Place a new entity in a map. A new model can be placed only from a bundle, in a new destination.
-  A new static prop is a standalone model.
+- Create a map, activity, combatant, audio bank or animation clip from nothing. A new destination
+  starts as a copy of an installed one, and a new enemy as a copy of an installed enemy.
+- Place a new entity or model in an installed map. New entities and bundle models go only into a
+  destination your project made. A new static prop is a standalone model.
 - Author shaders.
 - Write into the game's `packages` folder. Inside the installation, Studio writes only into the
   Sunrise `mods` folder.

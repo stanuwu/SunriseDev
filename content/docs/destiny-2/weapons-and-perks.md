@@ -1,7 +1,7 @@
 ---
 title: "Weapons and perks"
-date: 2026-10-15
-description: "How a weapon is put together from package data: sandbox perks, weapon type, fire rate tables, first-person presentation, firing effects and sounds."
+date: 2026-11-16
+description: "How a weapon is put together from package data: sandbox perks, weapon type, fire rate tables, first-person presentation, firing effects, enemy weapons and sounds."
 weight: 37
 ---
 A weapon is several kinds of package data joined by indices and hashes. The item definition names
@@ -128,8 +128,10 @@ The vertex shader reads the bone index as `ftou(POSITION.w * 32767 + 0.1)` and r
 
 ## Firing effects
 
-A weapon's HUD config holds 22 rows of 448 bytes keyed by the gear key. A row names the entities
-spawned for a shot:
+A weapon's HUD config holds 22 rows of 448 bytes keyed by the gear key. The presentation config
+has rows of 232 bytes keyed the same way. The client matches the key linearly and falls back to the
+default row on a miss, so a key needs to be unique only within each config. A row names the
+entities spawned for a shot:
 
 | row offset | content |
 |---|---|
@@ -169,6 +171,28 @@ object, so they read the same points.
 The weapon config holds its own barrel set in the same row layout. The barrel mode picks a barrel per
 shot: all, cycling or random.
 
+## Enemy weapons
+
+Enemies and players use the same weapon definition family. An enemy reaches its projectile through
+this chain, read from the packages:
+
+| step | class | link |
+|---|---|---|
+| the enemy entity lists a loadout config | `0x80803EBC` | loadout groups, each with a weight and weapon rows; fallback weapons |
+| a loadout weapon row | `0x80803ECA` | the weapon entity at `+8` |
+| the weapon entity's gun config | weapon definition family | the barrel block |
+| the barrel names the projectile entity | `0x80803865` | barrel slots at `+0xB80` and `+0xB90` |
+| the projectile entity holds its projectile config | `0x8080388F` | speed at `+0x88`, an impact table at `+0x1E0` |
+
+Of 273 installed guns, 259 name a projectile entity in barrel slots 0 and 1, and none uses slot 2. A
+melee-only enemy, such as the Thrall, has a loadout with no group and no fallback weapon.
+
+A weapon entity has a class record (class `0x80809BB6`) that names the entity back, and the entity
+names the record at `+0x88`. The two must be copied together.
+
+Registry field names here are recovered from hashes. A field's hash is FNV-1 of `m_` plus its name,
+so `m_damage_falloff_distance_start` names the field at gun payload `+0x538`.
+
 ## HUD silhouette
 
 The ammo HUD draws a named icon from the weapon's HUD config, not the inventory thumbnail. The
@@ -192,6 +216,7 @@ break at RPM / 60 values. A stop event stops the loop and plays the tail.
 - Where a pulse rifle's burst size comes from.
 - What sets `rate_of_fire` at run time.
 - The meaning of the fire-rate selector row's bytes and floats at `+20` to `+32`.
+- How much damage an enemy shot deals, and an enemy's burst size.
 
 ## Related pages
 

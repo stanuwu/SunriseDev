@@ -1,6 +1,6 @@
 ---
 title: "The live SDK views"
-date: 2026-10-15
+date: 2026-11-16
 description: "Reading the catalog, manifest and generated world from a running script."
 weight: 60
 ---
@@ -114,8 +114,6 @@ Each transition moves one channel to one end:
 | `lock` | lock | 1 |
 | `unlock` | lock | 0 |
 
-`complete_mission` sets lifetime state 6.
-
 ### Deep views
 
 | member | view |
@@ -183,6 +181,7 @@ Some client lists have a fixed size. A bounded list cannot grow past it.
 | lane | kind | size |
 |---|---|---|
 | `gameplay_switches` | count | 50 |
+| `activity_flags` | count | 32 |
 | `nav_nodes` | count | 96 |
 | `nav_node_links` | count | 16 |
 | `type8_field_1_0` | count | 32 |

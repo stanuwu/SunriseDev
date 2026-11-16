@@ -1,11 +1,11 @@
 ---
 title: "Debugging a script"
-date: 2026-10-15
+date: 2026-11-16
 description: "The Script page, the log, common errors, faults and an offline check."
 weight: 110
 ---
-A script cannot print. You debug it with four things: the Script page, the Mission state page, the
-log, and an offline check before you launch.
+A script cannot print. You debug it with the Script page, the Mission state page, the HUD
+overlays, the log, and an offline check before you launch.
 
 ## The fast loop
 
@@ -24,6 +24,11 @@ in [How a script runs](/docs/mission-scripting/program-model/).
 
 Turn on the **Mission Script** overlay on the **HUD** page to see the status and last error while
 you play.
+
+The **Mission Variables** overlay lists the newest variable changes any script committed, at the
+top right. Each row shows its age, the name, the new value and the old one. Turn it on on the
+**HUD** page, or under **Overlays** on the **Activity Host** page. `client.ui.mission_variable_rows`
+in `settings.json` sets how many rows it shows, 1 to 48, default 15. The list empties on a new run.
 
 ## Show values without `print`
 
@@ -102,6 +107,8 @@ Filter on `ev=mission_script`.
 | `trigger`, `squad`, `scene`, `objective`, `device_state` | `watch_capacity` | too many watched slots of that kind |
 | `scene` | `output_capacity` | one scene run reported more than 32 outputs; later ones raise no event |
 | `source` | `ok`, `fail` | a mod's script was read, or found but not readable; `mod=` names the mod |
+| `variable` | `set` | a variable write, with `name=` and `value=`; debug level |
+| `flag` | `read`, `set`, `removed`, `refused` | a per-save flag read or write; `save=session` means the write lasts only for this run |
 | `reload` | `answered` | a reload request finished; see below |
 | `rebind` | `generation` | the client's generation changed; the program keeps running |
 | `close` | `stale_generation` | the script was closed; it reopens on the next tick |
@@ -245,6 +252,10 @@ local context = fake("context", {
     start_timer = function() return "1" end,
     cancel_timer = function() return false end,
     set_phase = function() end,
+    random = function() return 0.5 end,
+    host_unix_seconds = 0,
+    set_flag = function(_, key, value) variables["flag:" .. key] = value end,
+    get_flag = function(_, key) return variables["flag:" .. key] end,
 })
 
 local state = {

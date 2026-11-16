@@ -78,13 +78,13 @@ Before the first update:
 3. Start the game.
 
 To update, save your mission scripts, then choose **Build > Update running game**. Or turn on
-**Live** on the Live tab: Studio then updates the game shortly after each change.
+**Live** on the Live tab; see [Connect to a running game](/docs/sunrise-studio/live/).
 
 Studio builds the project and compares it with what the installed mod serves.
 
-- Each package with changed entries is written as a new file, the next generation, beside the
-  earlier ones. Earlier files are never rewritten. The game then loads the new files and answers
-  for each changed tag.
+- Changed package entries go into a new package file beside the earlier ones. The game loads it and
+  answers for each changed tag. [Updating a running game](/docs/sunrise-studio/build-pipeline/#updating-a-running-game)
+  has the detail.
 - Changed script files are replaced and deleted scripts removed. The game swaps the scripts when
   each mission reaches a safe point. Studio waits up to 30 seconds.
 
@@ -122,15 +122,24 @@ started yet needs an activity restart. This step is unverified end to end with S
 
 ### Reload bubble
 
-**Reload bubble** on the Live tab makes the next launch land in the bubble the player is in now. It
-sets a forced destination in Sunrise, which replaces where any launch lands. Leave the world, by
-going to orbit or by **Change Character** in the game menu, then launch again. Afterwards press
-**Clear active override** in Sunrise's mission launch panel.
+**Reload bubble** on the Live tab shows a change that says **need Reload bubble**. The game does
+one of two things, and the status bar shows its reply.
 
-The new launch loads the bubble again, so a tag that says **need Reload bubble** shows its change.
-This is tested in game for a static moved in a project destination.
-The client reads its package list once, at startup, so a tag that says **need a restart** shows
-only after a game restart.
+| reply | what the game did | when |
+|---|---|---|
+| The game is loading region N again | wrote the kept patches into the tags it holds, moved the player to the region's spawn and built the region again | a private session, and the game holds the tag of every kept patch |
+| The next launch lands in bubble N | stored the player's current bubble as a forced destination | any other case |
+
+After the second reply, leave the world, by going to orbit or by **Change Character** in the game
+menu, then launch again. Afterwards press **Clear active override** in Sunrise's mission launch
+panel.
+
+The game reads a placed static and an entity placement once, when the destination loads. In game,
+a moved static and a moved entity get the second reply. The new launch shows a static moved in a
+project destination in its new place.
+
+A change that says **need a restart** shows only after a game restart. The client reads its package
+list once, at startup.
 
 **Build and install** and **Update running game** have no default keys. Set them in
 [Shortcuts and presets](/docs/sunrise-studio/shortcuts/).
@@ -142,5 +151,5 @@ only after a game restart.
 - New packages need an ID from `0100` to `0CFF`. See
   [Package IDs](/docs/sunrise-studio/project-storage/#package-ids).
 - A project with no package edits, scripts or SDK modules has nothing to install.
-- Update running game needs exactly one game running from your installation, and the mod installed
-  once with **Build and install**.
+- Update running game and Reload bubble need exactly one game running from your installation.
+  Update running game also needs the mod installed once with **Build and install**.

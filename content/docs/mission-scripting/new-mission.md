@@ -1,6 +1,6 @@
 ---
 title: "Build a mission from scratch"
-date: 2026-10-15
+date: 2026-11-16
 description: "A whole mission in four beats, from survey to a finished run."
 weight: 90
 ---
@@ -257,9 +257,10 @@ When a step never finishes, its fact never turns true. Check:
   change.
 - **Wipes.** In a private mission, add a checkpoint step and `restart_checkpoint`. See "Wipe and
   restart at a checkpoint" in [Recipes](/docs/mission-scripting/recipes/).
-- **Public activities.** `fireteam_state` and checkpoints do not work there. Check
+- **Public activities.** `fireteam_state`, checkpoints and `teleport` do not work there. Check
   `context.activity_role`.
-- **Seeded objects.** Objects you spawn later belong in `initial_state.omit`.
+- **Seeded objects.** Objects you spawn later belong in `initial_state.omit`, or in the program's
+  `seed_omit` when the mission adopts the arrival state without selecting one.
 
 ## Shortcuts
 

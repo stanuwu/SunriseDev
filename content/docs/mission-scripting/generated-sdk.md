@@ -1,7 +1,7 @@
 ---
 title: "The generated SDK modules"
-date: 2026-10-15
-description: "The mission and activity modules Sunrise writes, and how their keys are made."
+date: 2026-11-16
+description: "The mission, activity and incident modules Sunrise writes, and how their keys are made."
 weight: 50
 ---
 Sunrise reads the installed game data and writes plain Lua modules from it. Your script loads them
@@ -25,6 +25,7 @@ Sunrise writes these files. Never edit them. A change is lost on the next genera
             activities/       one module per activity
             sunrise/
                 activity_sdk.lua   shared enums and editor type hints
+                incidents.lua      every incident notification, by name
                 mission_api.json   every call, field and event the runtime serves
                 behaviors.lua      compiled behavior tables
 ```
@@ -123,11 +124,13 @@ Notes:
 | `mission.Task` | task key | task id string | reference only |
 | `mission.State` | state key | the state's public value | reference only |
 | `mission.Auth` | auth type, then slot key | slot id string | `context:slot(...)` |
-| `mission.TaskGroup` | objective slot key, then `GROUP_<n>` | `{slot_row, group_index}` | `task_group =` |
+| `mission.TaskGroup` | objective slot key, then `GROUP_<n>` | `{slot_row, group_index, tasks}` | `task_group =` |
 | `mission.ActorAbility` | actor slot key, `GROUP_<hash>`, `KEY_<hash>` | `{slot_row, group_hash, request_hash}` | `ability =` |
+| `mission.ActorTemperament` | actor or squad slot key, then `KEY_<hash>` | `{slot_row, id}` | `temperaments =` |
+| `mission.ActorChannel` | actor slot key, then `KEY_<hash>` | `{slot_row, channel}` | `channel =` in a `channels` entry |
 | `mission.DialogueCue` | dialogue slot key, then `CUE_<n>` | cue number | `cue =` |
 | `mission.DialogueCueVariants` | dialogue slot key, then cue number | list of line texts | search only |
-| `mission.DialogueDefinition` | dialogue slot key, then cue number | dialogue hash | reference only |
+| `mission.DialogueDefinition` | dialogue slot key, then cue number | `{hash, window_ms, lines}` | reference only |
 | `mission.Directive` | directive key | `{id, slot_row, sensor, name_hash, element, title, description, progress, counter}`; `sensor` is the sensor's `mission.Slot` value | `directive =` |
 | `mission.PerformanceState` | performance slot key, then `STATE_<hash>` | `{slot_row, name_hash, ordinal}` | `state =` in `play_performance` |
 | `mission.TriggerVolume` | volume name in upper case | a row of `trigger_volumes` | reference only |
@@ -163,6 +166,16 @@ A reported output raises `on_event_scene_output`. See
 A `mission.Directive` entry has `progress`, the progress label text, only when one is authored. It
 has `counter = true` only when the HUD shows counter values for it. Only such an entry accepts
 `progress` in `set_directive`.
+
+A `mission.TaskGroup` entry's `tasks` lists each task's bounds, in the order the objective reports
+their counters: `{minimum_members, maximum_members, maximum_squads, counter_limit}`.
+
+A `mission.DialogueDefinition` entry has the dialogue `hash`, `window_ms`, the authored window
+that bounds a delayed cue, and `lines`, the line count. `window_ms` is not a playback length.
+
+Temperaments and channels are named only by hash in the game data, so their keys are always
+`KEY_<hash>`. See "Temperaments and channels" in the
+[Lua API reference](/docs/mission-scripting/lua-api/#temperaments-and-channels).
 
 ### How keys are made
 
@@ -232,6 +245,18 @@ same table the runtime reads, so a hint and the runtime cannot disagree.
 A slot method's hint ends with the slot type it accepts, for example `Slot type 23 (exact).`.
 `SunriseSlot`, `SunriseSquad`, `SunriseScene` and `SunriseState` are the generated rows of a
 mission module, not handles.
+
+## `sunrise/incidents.lua`
+
+The activity incident notifications, by name. Load it with `require("sunrise.incidents")`.
+
+| table | key | value |
+|---|---|---|
+| `Notification` | the English text in upper case | the incident target |
+| `Text` | the incident target | the English text |
+
+A repeated text gets `_2`, `_3` and so on, in target order. Pass a `Notification` value as `target`
+in `context:send_incident`.
 
 ## `sunrise/mission_api.json`
 
@@ -361,7 +386,7 @@ A field that is `optional` reads nil when the report did not carry it.
 
 ### Program and enums
 
-`program.entries` lists `initial_state`, `on_start` and `on_load` as values. `program.refused`
+`program.entries` lists `initial_state`, `seed_omit`, `on_start` and `on_load` as values. `program.refused`
 lists keys the runtime refuses, such as `on_event`. `start_parameters` names the arguments of
 `on_start` and `on_load`. `event_parameters` names those of an event callback.
 

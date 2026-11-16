@@ -9,7 +9,7 @@ of that category, with its own identity, name and index rows. It keeps everythin
 decode from its base: art, gear entity, lore and policies. Only Weapons has **New**, the exotic weapon
 flow. **New** in every other item category is gray, because Studio writes no item from scratch.
 
-Item clones may not work in game. The exotic weapon flow is tested in game, except the parts
+Item and vendor clones may not work in game. The exotic weapon flow works in game, except the parts
 listed in [Create an exotic weapon](/docs/sunrise-studio/exotic-weapon/#limits). [Create from a
 category](/docs/sunrise-studio/create-content/) explains where New and Clone are and how the dialog
 works.
@@ -101,10 +101,12 @@ which.
 ## Vendors
 
 1. Open a project.
-2. In **Vendors**, press **Clone**. Vendor clones may not work in game.
+2. In **Vendors**, press **Clone**. Vendor clones may not work in game. **New** is gray: Studio
+   writes no vendor from nothing.
 3. In **Base vendor policies**, choose the installed vendor to copy.
 4. Type the **Name**.
-5. In **Existing interaction**, choose the interaction that opens this vendor.
+5. Optionally, in **Existing interaction**, choose an installed NPC's interaction to send to this
+   vendor.
 6. Under **Sales and prices**, set the stock. The controls are listed below.
 7. Type an unused **Package ID**.
 8. Optionally type **Secondary text** and choose **Icon from vendor**.
@@ -121,8 +123,14 @@ which.
 A sale has at most four prices. If **Preparation** reports a problem with the base vendor, fix it
 and press **Retry preparation**.
 
-The chosen interaction opens the new vendor and stops opening its old one. A new vendor does not
-create or place an NPC. It keeps its base's categories and conditions.
+A chosen interaction opens the new vendor and stops opening its old one. Leave it blank to keep
+every installed NPC as it is.
+
+A new vendor does not create or place an NPC. To give it one, use **Entities > Clone** on an
+installed vendor NPC, place the copy in a destination your project made, and pick the new vendor in
+**Opens vendor**. See [Place an animated entity](/docs/sunrise-studio/new-map/#place-an-animated-entity).
+
+The vendor keeps its base's categories and conditions.
 
 ## Edit an item
 
@@ -167,6 +175,8 @@ program stays unchanged.
 For a weapon with a project-authored archetype, **HUD silhouette (PNG)** accepts a 137 x 76
 transparent PNG. It changes the gameplay HUD silhouette separately from the inventory icon. It
 may not work in game.
+
+### Set the weapon type
 
 **Weapon type** sets the type line under the name, the type identifier and the inventory trait. A
 stock name such as Auto Rifle keeps that type's trait. A new name such as Induction Rifle gets its
@@ -226,6 +236,8 @@ start with the item's current lore. The first change gives the item its own lore
 item keeps its text. Later changes edit that row. Clear all three fields to remove the lore. The
 title is required otherwise. Use plain ASCII text.
 
+### Add a sight reticle
+
 **Sight reticle** adds the base weapon's holographic reticle to the sight. The reticle shows at the
 center of the screen while aiming, so keep solid geometry off the line of sight. **Reticle texture
 (PNG)** replaces its texture. The red and green channels pick its two colors. A later Blender
@@ -233,8 +245,6 @@ reimport keeps the reticle. Sight reticle and Reticle texture may not work in ga
 
 ## Limits
 
-- Item and vendor clones, other than the exotic weapon flow, may not work in game.
-- Only Weapons has **New**. Every other item category clones an installed item.
 - Two mods that each add an item, a vendor or a collectible both keep their rows. Sunrise merges the
   installed tables at startup and moves each mod's references to its rows. If one of those tables
   cannot merge, none of them merges that startup, and the earlier mod's rows are lost. See
@@ -249,8 +259,6 @@ reimport keeps the reticle. Sight reticle and Reticle texture may not work in ga
 - The last usable vendor index is 32,766.
 - **Weapon family** and **Gameplay values** may not work in game. A new family may keep
   some firing behavior of the old one, such as burst fire. The three tuning fields work in game.
-- **Sight reticle**, **Reticle texture (PNG)**, **HUD silhouette (PNG)** and the frame fields
-  may not work in game.
 - Whether Inspect shows the frame plug's text or its perk's text is unverified.
 
 ## Related pages

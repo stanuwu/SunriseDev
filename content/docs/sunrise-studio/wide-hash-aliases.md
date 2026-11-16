@@ -6,7 +6,8 @@ group: "Guides"
 ---
 Some game data refers to an asset by a 64-bit key instead of its 32-bit tag. A wide-hash alias maps
 such a key to an asset your project added. An added native asset can have several aliases. Studio
-does not derive keys from names. You enter the exact key.
+does not derive these keys from names. You enter the exact key. A `.tft` tag gets its own alias
+from the mod ID and its tag name; see [New tags](/docs/sunrise-studio/project-storage/#new-tags).
 
 ## Add aliases
 
@@ -39,4 +40,4 @@ table. See [How a build works](/docs/sunrise-studio/build-pipeline/#wide-hash-al
 
 ## Limits
 
-An alias alone does not make the game load a new map or bubble. unverified in game.
+An alias alone does not make the game load a new map or bubble. This is unverified in game.

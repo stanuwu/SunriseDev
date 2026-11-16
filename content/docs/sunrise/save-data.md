@@ -1,12 +1,13 @@
 ---
 title: "Accounts, characters and saves"
-date: 2026-11-08
+date: 2026-11-16
 description: "How Sunrise stores the player's account and sends it to the game over the BAP link."
 weight: 40
 ---
 Sunrise keeps one account in a local SQLite database. Every answer about the player is read from
 that database, turned into the game's own data layout and sent over the BAP link. Every change the
-player makes is written to the database before the game is told it succeeded.
+player makes is written to the database before the game is told it succeeded. In
+[co-op](/docs/sunrise/co-op/) each player's account stays on their own install.
 
 The BAP link itself is in [From launch to orbit](/docs/sunrise/boot-and-sign-in/). The layout of
 the data inside the game is in [Items, characters and inventory](/docs/destiny-2/investment-data/).
@@ -19,8 +20,8 @@ DLL. The code is in `src/state/investment/`.
 - On first start Sunrise creates the file. It writes the schema and the default rows. Both are
   built into the DLL as resources (`resources/database/`).
 - The defaults hold one account with three level-50 characters: a Hunter, a Titan and a Warlock.
-- On a later start Sunrise checks the schema version. Versions 1 to 4 are upgraded in place, one
-  step at a time, to version 5. A newer version, or a file from another program, is refused.
+- On a later start Sunrise checks the schema version. Versions 1 to 7 are upgraded in place, one
+  step at a time, to version 8. A newer version, or a file from another program, is refused.
 - Every write runs inside a SQLite savepoint. A failed write rolls back and leaves no partial rows.
 - Writes are synchronous (`PRAGMA synchronous=FULL`). No unsaved copy is held in memory, except in
   a [cheat session](#cheat-sessions).
@@ -33,11 +34,16 @@ The file is plain SQLite. Back it up before you edit it by hand.
 |---|---|
 | `account` | the account SOID and whether profile setup is done |
 | `characters` | one row per slot 0 to 2: SOID, race, gender, class, level, title, last orbit destination |
-| `items` | character items; location 0 is equipped (17 slots), location 1 is inventory (135 rows) |
+| `items` | character items; location 0 is equipped (17 slots), location 1 is inventory (333 rows, shared with stacks) |
 | `sockets` | the plug in each socket lane of an item |
+| `item_objectives` | the objective values of one item instance, such as a bounty's progress and deadline |
 | `profile_items` | account-wide currencies and materials, up to 701 rows |
 | `character_stacks` | per-character materials that have no instance |
 | `unlocks` | flag, objective and progression banks, per account or per character |
+| `character_objective_values` | per-character objective values outside the unlock banks |
+| `character_helmet_tiers` | each character's Gambit Prime helmet tier per role |
+| `eververse_wallet_sync` | the Store wallet generation the account object publishes |
+| `mission_flags` | values a mission script keeps in the save, keyed by mod id and name |
 | `family5` | account-wide unlock and value overrides |
 | `entitlements` | owned content, sent in the SignOn reply |
 | `dismantle_rewards` | what dismantling gear pays out |
@@ -337,10 +343,12 @@ The dispatch is in `src/server/web_service/web_service_runtime.cpp` and
 
 | opcode | action |
 |---:|---|
+| 104 | sync the Store wallet; publishes a new wallet generation |
 | 205 | send the family 5 object again |
 | 206 | subscribe to a family |
 | 402 | dismantle an item |
 | 403, 404 | equip, unequip |
+| 405 | claim an item from the Postmaster |
 | 406 | change item state flags |
 | 501 | create a character |
 | 502 | delete a character |
@@ -357,10 +365,35 @@ The dispatch is in `src/server/web_service/web_service_runtime.cpp` and
 | 1801 | claim a record |
 | 1820 | acquire one item instance |
 | 1821 | equip a title |
+| 2002 | open a held engram |
 | 2400 | claim a season pass reward |
 
 Any other opcode gets a correlated reply and no action. The reply uses the status shape Sunrise
 has on record for that opcode, or no status at all.
+
+### Rewards and progress
+
+Sunrise reads prices, rewards and rules from the installed packages. The account changes land
+through the same version rule as every other action. The rules are in `src/state/runtime/` and
+`src/server/web_service/`.
+
+| feature | what Sunrise does |
+|---|---|
+| vendors (901) | sells a row only while its availability conditions hold for the selected character. A Silver price is charged in Bright Dust, one for one |
+| faction reputation (901) | a turn-in pays its reputation; each new rank pays the rank reward the vendor package names |
+| socket actions (903) | charges the plug's cost, scaled by the socket type. Dawning oven recipes, the Gambit Prime Synthesizer and the Chalice of Opulence run here |
+| engrams (2002) | draws what the engram holds through the reward resolver, and removes the engram in the same grant |
+| bounties and quests | a granted bounty starts with its deadline. Kills advance held bounties; see below |
+| pursuits | a completed pursuit is redeemed through the reward grant and moves its quest to the next step. A pursuit that completes on its own is redeemed by the server |
+| Triumphs (1801) | a claim pays the record's rewards. A Triumph with intervals is claimed one step at a time |
+| Store (104, service 21) | Sunrise answers and publishes the account object with a new saved wallet generation. That this is what ends the client's Store sync is unverified |
+
+A kill reaches Sunrise as an activity incident, message 19 on the
+[Activity Host](/docs/sunrise/activity-host/) link. Sunrise checks it against the bounties the
+selected character holds. A bounty rule can name the victim's race, the weapon or ability, a
+precision kill, the killer's subclass element, the destination or a named bubble. A matching kill
+writes the bounty's new progress as an update of that one item. In
+[co-op](/docs/sunrise/co-op/#rewards) the host sends a guest's kills to the guest's own install.
 
 ## What persists
 
@@ -373,6 +406,8 @@ has on record for that opcode, or no status at all.
 | family 5 overrides | each connection's queuez versions |
 | game settings and key bindings | |
 | pending rewards | |
+| bounty progress and deadlines | |
+| mission flags | |
 
 The session-only fields live beside the database, not in it (`Session` in
 `src/state/investment/store_internal.h`). After a restart no character is selected until the

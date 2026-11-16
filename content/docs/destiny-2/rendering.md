@@ -1,6 +1,6 @@
 ---
 title: "Rendering"
-date: 2026-10-15
+date: 2026-11-16
 description: "How package data drives the D3D11 renderer: TFX, scopes, stages, materials, lighting, shadows, fog, atmosphere, water and decorators."
 weight: 80
 ---
@@ -319,8 +319,9 @@ Extern 1 float 0 is game time in seconds, wrapped at 28,800 s (8 hours). The eng
 ticks of 1/673,200 s and wraps before it converts to float. Floats 1 to 4 hold the time again, the
 fraction of the current second, time modulo 420 s, and the time of day.
 
-The time of day is a 0-to-1 value. Its reset value is 0.2, which shows night on the EDZ sky. The
-day is 3,600 s long by default. The running game advances it.
+The time of day is a 0-to-1 value. Its reset value is 0.2, which shows night on the EDZ sky, and
+the default day is 3,600 s. A loaded time-of-day resource replaces both; see "The light direction".
+The running game advances it.
 
 Float 7 is `2^EV`, the exposure. The exposure value starts at 0 and is clamped to `[-3, 3]` by
 default.
@@ -521,7 +522,7 @@ struct AtmosphereResource {        /* class 0x80807086, fields from +0x10 */
     uint32_t lookup_3d;            /* +0x90  128x128x16, one slice per time key */
     uint32_t lookup_3d_second;     /* +0x94  optional, blended in */
     uint32_t lookup_2d;            /* +0x98  16x1024 */
-    uint32_t unused_tag;           /* +0x9C  not read by the fill */
+    uint32_t fog_color_table;      /* +0x9C  16x256 RGBA8, read by scope 14, not by extern 7 */
     float    time_keys[16];        /* +0xA0  rising, wrapping at 1 */
     float4   clear_color;          /* +0xE0  for mode 4 */
 };
@@ -547,10 +548,39 @@ With no atmosphere loaded, the mode is 2 and the sky is black.
 
 ### The light direction
 
-The time-of-day resource holds a day length, a start time and a curve set. The curve set has two
-time windows and four curves: the sky direction and the light direction, each inside and outside
-its window. The engine samples them every frame at the time of day. The result is the sun
-direction, which also feeds the shadows.
+The time-of-day resource (class `0x80806F61`) holds a curve set at `+0x10`, a day length in
+seconds at `+0x14` and a start time, a fraction of a day, at `+0x18`. The curve set has two time
+windows and four curves: the sky direction and the light direction, each inside and outside its
+window. A window whose start is past its end wraps across midnight. The engine samples the curves
+every frame at the time of day. The result is the sun direction, which also feeds the shadows.
+
+When the resource loads, it sets the time once:
+
+```c
+time = frac(phase + start);
+/* phase = 0 when the slice-set entry's +0x4A byte is set, or with no activity;
+   else frac(activity_seconds / day_length), where activity_seconds is the
+   host's activity time base plus the elapsed activity time */
+```
+
+So every member who gets the same activity time base starts at the same time of day. Each load sets
+the time again, so a bubble whose placement list holds another start time moves the clock when it
+loads. Six maps author more than one start time. Most EDZ bubbles start at 0.5 with a 3,600 s day.
+
+### Sky objects
+
+Distant domes, planets, ships and mountains are sky objects. A placed sky payload (class
+`0x80806F91`) names a sky objects tag (`0x80806F95`) with 128-byte rows. Each row names a model
+wrapper at `+0x60`. Three row bytes choose its stages:
+
+| row byte | effect |
+|---|---|
+| `+0x6C` | draws the row in stage 9 `light_shaft_occlusion` |
+| `+0x6D` | also draws it in stage 9 under a view flag |
+| `+0x6E` | skips the row in stage 7 `transparents` |
+
+So a row with only `+0x6D` and `+0x6E` set blocks light shafts and is never seen. The float at
+`+0x70` is clamped to 0 to 1: 1 keeps the row fixed in the world, and 0 moves it with the camera.
 
 ### The sky lookup
 

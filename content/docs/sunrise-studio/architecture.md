@@ -20,8 +20,8 @@ split into libraries under `src/`, one per concern. All of them build with one v
 | `SunriseStudio.Formats` | typed inspection, editable field definitions, interchange codecs |
 | `SunriseStudio.Tags` | tag parsing and writing, the content graph, path queries, in-place struct views, `.tft` loose tags |
 | `SunriseStudio.Projects` | the manifest, byte deltas, object edit storage, added assets, builds, mod installs |
-| `SunriseStudio.World` | destination copies as `.tft` files, activity rows, the activity SDK pack |
-| `SunriseStudio.Authoring` | imports that assemble native assets, and the object edit compiler |
+| `SunriseStudio.World` | destination copies as `.tft` files, the bubbles, squads, devices, volumes and entities added to them, activity rows, the activity SDK pack |
+| `SunriseStudio.Authoring` | imports that assemble native assets, bundle placement and its collision, nav mesh and occlusion bakes, and the object edit compiler |
 | `SunriseStudio.Interchange` | Blender asset bundles, dependency groups, world scenes |
 | `SunriseStudio.Missions` | lossless Lua parsing, flow and campaign graphs, SDK references, script projects |
 | `SunriseStudio.Audio` | Wwise bank and media links, decoder jobs, WAV playback, music timelines |
@@ -149,6 +149,10 @@ as that page draws the model itself.
 an asset with no category. `CreationTypes.For` never returns null. A key with nothing registered
 gives a gray type with the reason "Not built yet.". The list header, the row menu and the
 viewer toolbar read it, so a registered type shows up in all three.
+
+A type with no key is a property of `CreationTypes`, such as `Destination`, `Activity`, `Director`
+and `Door`. The **New** menu of **All other assets** lists these. `CreationTypes.Blocked` lists
+the gray ones.
 
 `CreationTypes` has one `static partial void` hook per area: `AddItemTypes`, `AddExoticTypes`,
 `AddPerkTypes`, `AddVendorTypes`, `AddContentTypes` and `AddEntityTypes`. Each is implemented in its

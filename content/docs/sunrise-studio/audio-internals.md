@@ -1,6 +1,6 @@
 ---
 title: "Audio internals"
-description: "How Studio reads Wwise banks, mixes music timelines, times transitions and builds weapon sound banks."
+description: "How Studio reads Wwise banks, mixes music timelines, times transitions and builds new sound and music banks."
 weight: 620
 group: "How it works"
 ---
@@ -160,6 +160,44 @@ new bank keeps the template's whole tree: containers, loops, actions, volumes an
 Play actions are pointed at the new bank. A new ID that collides with another is refused; choose
 another name. A template bank with feedback data is refused. The PCM media has a RIFF header the
 game's parser accepts, then 16-bit samples, mono or stereo.
+
+## Entity sound banks
+
+A World Import Bundle sound builds a new version 113 bank and event from its `like` event, as a
+weapon sound does. The template's tree stays, every sound plays the WAV as in-bank PCM, and the new
+event lists no streamed media. The steps are in
+[Place a World Import Bundle](/docs/sunrise-studio/world-import-bundle/#sounds).
+
+| option | written |
+|---|---|
+| `variations` | the main WAV and the variations go round the sounds of each random or sequence container, in order |
+| `switches` | each switch value's WAV plays in every sound of that branch |
+| `max_distance` | every distance curve of the attenuations the new sounds use is stretched so its farthest point sits there |
+
+A node that takes its positioning from a shared parent of the installed bank gets its own copy of
+that block, since the parent cannot change. The build refuses a template with no switch branch for
+the given values, with no random or sequence container of two sounds, or with no distance curve of
+its own. A new ID that collides is refused; choose another name.
+
+## Music banks
+
+A World Import Bundle's music copies an installed music event and its bank. Each track becomes a
+theme.
+
+| part | written |
+|---|---|
+| theme switch | keeps its state group, settings and rules; its tree maps each theme's state to its playlist; key 0 plays the first theme |
+| switches above it | kept with new IDs, so the bus routing stays |
+| per theme | a playlist, a segment and a track with new IDs |
+| segment | the entry cue at the loop start, the exit cue at the loop end |
+| playlist | plays the segment forever, under a rule synced to the exit cue |
+| track | in-bank PCM, plug-in `0x00010001` |
+| events and actions | the template's, in order, with new IDs; an action on a dropped object is dropped |
+
+A theme takes the next state the template's theme switch lists. Frames before the loop start play
+once, as an intro. Then every music sensor config the destination reaches gets its own copy, with
+one section row per theme that names the new event. Section N selects theme N. Whether the game
+plays an authored music bank is unverified.
 
 ## Storage
 

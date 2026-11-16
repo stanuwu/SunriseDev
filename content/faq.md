@@ -1,5 +1,6 @@
 ---
 title: "FAQ"
+date: 2026-11-16
 description: "Common questions and common problems with Sunrise and Sunrise Studio."
 proseClass: "faq"
 ---
@@ -27,8 +28,13 @@ gone, then restart the game.
 
 ### The game shows a "Validate Files" error
 
-Most likely, `settings.json` is invalid, for example after a manual edit. Check
-the file for typos, such as a missing comma or quote.
+Most likely, `settings.json` is invalid, for example after a manual edit. Check the file for typos,
+such as a missing comma or quote.
+
+Sunrise also refuses co-op settings that are not allowed:
+
+- a `host` or `server` address while `multiplayer_enabled` is `false`;
+- an address outside your local network while `multiplayer_enabled` is `true`.
 
 If you cannot find the problem, delete `settings.json` from the `bin\x64\Sunrise` folder. Sunrise
 creates a new one with the default settings on the next start. Your own settings are lost.
@@ -75,6 +81,74 @@ The custom arrival stays active until you select **Clear active override**. Some
 specific spawn point. You have to find that one yourself. The menu pages are listed in
 [The in-game menu](/docs/sunrise/settings-and-logs/#the-in-game-menu).
 
+### Do vendors, bounties and reputation work?
+
+Yes. Vendors sell their items for the currencies you hold, while the item's conditions are met.
+Bounties keep their deadline, advance from kills and pay their rewards. Faction turn-ins raise your
+reputation, and each new rank pays its reward. A Silver price is charged in Bright Dust instead.
+
+All of it is saved with your characters on your PC. See
+[Accounts, characters and saves](/docs/sunrise/save-data/).
+
+## Co-op
+
+### Can I play with friends?
+
+Yes, on the same local network. One player hosts, and the others join that host. Each player needs
+their own install. Each player keeps their own characters and saves.
+
+Co-op is off by default. Every player turns it on with `"multiplayer_enabled": true` in
+`settings.json`. [Co-op play](/docs/sunrise/co-op/) explains how it works.
+
+### How do I set up co-op?
+
+1. Find the host PC's local address, for example `192.168.1.20`. Run `ipconfig` on that PC and read
+   its IPv4 address.
+2. On the host, set `settings.json` to:
+
+   ```json
+   {
+     "multiplayer_enabled": true,
+     "host": "192.168.1.20"
+   }
+   ```
+
+3. On each guest, set `settings.json` to:
+
+   ```json
+   {
+     "multiplayer_enabled": true,
+     "server": "192.168.1.20"
+   }
+   ```
+
+4. Start the game on the host first, then on each guest. If Windows Firewall asks, allow the game on
+   private networks.
+
+To show your own name instead of `Player`, add `"persona": "<your name>"` to the same file. To keep
+strangers on your network out, add the same `"join_code"` on every PC.
+
+This short form keeps the default value of every other setting. The full list of settings is in
+[Settings, logs and in-game tools](/docs/sunrise/settings-and-logs/).
+
+### Can I play co-op over the internet?
+
+No. Co-op has no account security yet, so Sunrise accepts only
+[local network addresses](/docs/sunrise/co-op/#local-network-only). The host also drops traffic
+from any other address.
+
+### Why was I refused when joining?
+
+Before a guest joins, the host checks that both installs match. A message in game names the first
+difference. The Sunrise build, the join code, the cheat setting, the mods and the installed game
+content must all match. The [full list of checks](/docs/sunrise/co-op/#joining-a-host) has the
+detail.
+
+### What is a join code?
+
+An optional password for your session. Set the same text in `"join_code"` on the host and on every
+guest. A guest with another code is refused.
+
 ## Questions
 
 ### Why do I need to sign in with Steam to download?
@@ -110,8 +184,8 @@ Yes. Sunrise is meant to be installed on its own, apart from the regular game.
 
 ### Can this get me banned?
 
-No. Sunrise blocks the game's outbound traffic and sends every connection to its own server on your
-machine. To be safe, do not run it at the same time as the live game.
+No. Sunrise sends every connection of the game to its own server: on your PC, or in co-op on the
+host's PC in your local network. To be safe, do not run it at the same time as the live game.
 
 ### Does this support consoles?
 

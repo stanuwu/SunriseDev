@@ -1,11 +1,13 @@
 ---
 title: "The live link"
-description: "How Studio and a running game share camera, world, object, animation and UI screen data, and the command link."
+description: "How Studio and a running game share camera, world, object, animation and UI screen data, the command link and the investment link."
 weight: 610
 group: "How it works"
 ---
 The live link connects Studio to a running game through local shared memory. It has no network
-listener, starts no game thread and writes nothing into game memory. It adds no Activity Host inputs.
+listener and adds no Activity Host inputs. The camera, world, object, animation and CUI links only
+read. The [command link](#command-link) and the [investment link](#investment-link) change game
+state.
 [Connect to a running game](/docs/sunrise-studio/live/) covers the steps.
 
 ## How it attaches
@@ -28,7 +30,7 @@ publishes it. See [CUI](#cui).
 | `Local\SunriseStudio.Pose.<pid>` | animation | 5 |
 | `Local\SunriseStudio.Object.<pid>` | the selected object | 1 |
 | `Local\SunriseStudio.Cui.<pid>` | open CUI screens, one widget tree, one widget record | 1 |
-| `Local\SunriseStudio.Command.<pid>` | commands | 1 |
+| `Local\SunriseStudio.Command.<pid>` | commands | 1 or 2 |
 
 Studio reports a missing or mismatched bridge with an update and restart note and ignores its data.
 
@@ -125,8 +127,8 @@ Draws match full handles and generations, so a reused slot never inherits an old
 
 ## CUI
 
-The CUI link mirrors the game's open UI screens and their widgets. It is read only. It has not run
-in a game yet.
+The CUI link mirrors the game's open UI screens and their widgets. It is read only. It is
+unverified in a running game.
 
 | field | value |
 |---|---|
@@ -217,8 +219,8 @@ new request.
 
 ## Command link
 
-**Update running game** and **Reload bubble** use the command mapping. It does not need Attach, and
-it is the one link that changes game state. Studio creates the mapping for one request and releases
+**Update running game** and **Reload bubble** use the command mapping. It does not need Attach.
+Studio creates the mapping for one request and releases
 it after the reply.
 
 | command | what the game does |
@@ -226,7 +228,7 @@ it after the reply.
 | `reload_mod` | reloads the mod's mission scripts |
 | `reload_tags` | loads the mod's new package generations, then answers for each changed tag |
 | `patch_tags` | `reload_tags`, then writes the patch ranges into each tag when the client loads it, and poke-safe ranges into the tags it holds now |
-| `reload_bubble` | makes the next launch land in the player's current bubble |
+| `reload_bubble` | builds the player's region again, or makes the next launch land in the player's current bubble; see [reload_bubble](#reload_bubble) |
 | `query_resident` | answers whether the client holds each tag, with the crc32 of its bytes. Studio does not send it yet |
 
 The protocol is version 2. Studio sends `reload_mod` as version 1, so an older game still
@@ -267,10 +269,10 @@ Studio creates it before it writes the request and keeps it until the reply. It 
 struct ManifestHeader {      // 64 bytes
     uint32_t magic;          // 0x464D5353, ASCII "SSMF"
     uint16_t version;        // 1
-    uint16_t reserved;
+    uint16_t flags;          // written by Studio, ignored by the game
     uint32_t request;        // the command's request id
     uint32_t count;          // tags
-    uint32_t generation;     // the mod's live revision
+    uint32_t generation;     // the mod's live revision; ignored by the game
     uint32_t patchBytes;
     uint64_t entriesOffset;  // count Entry rows, 32 bytes each
     uint64_t patchOffset;    // patch ranges, read by patch_tags
@@ -307,8 +309,46 @@ answers **next spawn**.
 | refused | refused | another class, a range outside the tag, or a write that did not hold |
 | needs restart | need a restart | not Sunrise data and not patched; the client loads it only at startup |
 
-The patch at load is tested in a running game, for a moved static. Writing into the copy the client
-holds now is unverified in a running game.
+The patch at load works in a running game for a moved static. Writing into the copy the client holds
+now is unverified in a running game.
+
+### reload_bubble
+
+The request carries an empty message, which names the current bubble. A named bubble is refused.
+
+1. If the player is in no world, the game answers failed.
+2. In a private session, the game first writes every kept patch into the tags it holds. If it holds
+   the tag of every kept patch and the move can start, it moves the player to the region's spawn and builds the region
+   again. It answers "The game is loading region N again."
+3. Otherwise it stores the current destination, bubble and slice set as Sunrise's forced
+   destination. It answers "The next launch lands in bubble N".
+
+The player lands at the last spawn set the host named for the region, else the region's default.
+
+## Investment link
+
+Sunrise also serves an investment mapping, `Local\SunriseStudio.Investment.<pid>`. It reads and
+edits the saved inventory, Season pass and pursuits of the signed-in player. This Studio build does
+not open it.
+
+| field | value |
+|---|---|
+| magic | `0x56495353`, ASCII `SSIV` |
+| version | 3; the game serves only this version |
+| created by | Studio |
+| heartbeat timeout | 3 seconds |
+
+| request | does |
+|---|---|
+| `hello`, `inventorySnapshot`, `seasonPassSnapshot`, `pursuitSnapshot`, `unlockValues` | read the current state |
+| `grantItem`, `setQuantity`, `setSeasonalExperience` | change items, stacks and seasonal experience |
+| `claimSeasonPassReward`, `resetSeasonPassClaim` | claim a Season pass row, or reset its claim |
+| `setPursuitObjective`, `completePursuitObjectives` | set one objective of a held pursuit, or complete them all |
+| `readReceipt`, `acknowledgeReceipt` | read an edit's receipt, or drop a finished one |
+
+An edit carries an operation id and the account, character and content hash it was read against.
+The game answers it with a receipt: queued, deferred, refused, published, or saved but not sent. A
+read carries neither. When Studio's heartbeat stops, the game refuses the edits still pending.
 
 ## Performance
 

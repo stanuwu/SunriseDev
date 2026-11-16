@@ -1,6 +1,6 @@
 ---
 title: "Finding things in game"
-date: 2026-10-15
+date: 2026-11-16
 description: "Use the in-game tools to find the slot, squad, line or goal you need."
 weight: 100
 ---
@@ -15,6 +15,7 @@ tools come from `src/server/ui/activity_host/` and `src/core/ui/hud/` in the Sun
 | World window | Activity Host page, tick **World** | every SDK page below, with world markers |
 | Current Status overlay | HUD page | the bubble and slice set you are in, and the closest spawn |
 | Mission Script overlay | HUD page | each script's status, phase and last error |
+| Mission Variables overlay | HUD page, or Activity Host > Overlays | the newest variable changes, with old and new values |
 | Logs page | Core group | the log, with a filter |
 | The mission module | `Sunrise/sdk/lua/missions/*.lua` | every key, with names, types and text |
 
@@ -208,13 +209,14 @@ The **region** number is what `event.region_index` reports. Match it on the **St
 lists every state with its region. There, **Select** moves you to a state. Picking a state the
 client does not hold arms a teleport.
 
-The `Closest spawn` hash is a spawn set name hash. That is the value `restart_checkpoint` takes as
-`spawn_set_hash`. Stand where the party should restart and read it.
+The `Closest spawn` hash is a spawn set name hash. That is the value `restart_checkpoint` and
+`teleport` take as `spawn_set_hash`. Stand where the party should restart or arrive and read it.
 
 ## Read your variables
 
 Open **Mission state**. It shows the revision, the phase, every variable with its value, and every
-timer with its deadline and sequence. It is read only.
+timer with its deadline and sequence. It is read only. To watch changes while you play, use the
+Mission Variables overlay; see [Debugging a script](/docs/mission-scripting/debugging/).
 
 A script cannot print. Write what you want to see into a variable instead:
 

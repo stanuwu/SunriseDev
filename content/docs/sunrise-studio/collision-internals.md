@@ -59,6 +59,19 @@ world matrix. Each placement keeps its compound tag and instance index.
 | a collision owner | its compound, at the origin |
 | an entity `0x80809C0F` | its physics bodies on its bind pose |
 | a static model `0x808071A7` | the first placed row, in package ID order, that joins a compound instance |
+| a nav mesh `0x80808CB8`, or its holder `0x80808CB6` | the nav mesh's layers as triangles, role `Nav`, in the nav mesh's own space |
+
+A nav mesh is not collision. The layer draws it so it can be looked at. A map does not draw the
+nav meshes it places.
+
+### Nav meshes
+
+A nav mesh tag holds three layers. A layer has polygons of three to six corners, and vertices
+stored as 16-bit numbers on a 0.5 m grid from the layer's bounds minimum. Each polygon edge names
+the polygon across it. The layer also holds two link arrays and a byte array that Studio does not
+read. A map places a nav mesh through a 48-byte holder tag, which a placement table names like an
+entity. Studio reads all 426 installed nav meshes. It writes one only for a bundle bubble; see
+[Baked bundle collision](#baked-bundle-collision).
 
 ### Trigger rows
 
@@ -229,6 +242,37 @@ The compound gets the new rows and a new tree over every instance. Installed ins
 bytes, index and offset, so edits that name them still apply. The change is one manifest write and one
 undo step. A build adds each new packfile to the dependency records that list the compound.
 
+## Baked bundle collision
+
+A World Import Bundle bubble gets its own static collision entity, so the stock collision of its
+bubble does not change. The steps are in
+[Place a World Import Bundle](/docs/sunrise-studio/world-import-bundle/#collision-occlusion-and-nav-meshes).
+
+| part | written |
+|---|---|
+| owner and compound | new tags that copy the layout of a stock entity of the bubble; one compound instance per mesh |
+| shapes | one per-mesh compressed mesh packfile for each static and for the permission walls |
+| a mesh above 1,048,576 triangles | cut into square columns on X and Y, one shape each |
+| surface material and filter | per triangle, from the nearest stock triangle within 32 m; else filter `0x037FFCC7` and the most used material, `0x80C70F91` |
+| a `surface` tag | the material of every triangle of that static; it must be of class `0x80808BCB` |
+
+Triangles in one 2 m cube share one nearest-triangle lookup. A rebake replaces the bubble's earlier
+entity and takes the same tags.
+
+A bubble with `"nav": true` also gets a nav mesh from the same triangles. Studio bakes it with
+Recast: voxels, regions, contours, then convex polygons of up to six corners on the game's 0.5 m
+grid. Each of the three layers is the same bake for a wider agent: layers 1 and 2 stay 1.2 m and
+3.35 m further from walls than layer 0. The bake writes the nav mesh, an empty second tag and a
+holder, then a copy of a stock placement list that names the holder. The baked mesh has no static
+firing points.
+
+| setting | value |
+|---|---|
+| agent height | 2 m |
+| agent radius, layer 0 | 0.5 m |
+| tallest step | 0.5 m |
+| steepest slope | 45 degrees |
+
 ## Writing shapes
 
 The mesh encoder builds a compressed mesh from triangles:
@@ -238,7 +282,9 @@ The mesh encoder builds a compressed mesh from triangles:
 2. Median splits make sections of at most 128 primitives and 255 vertices.
 3. Vertices used by several sections are shared, at 21, 21 and 22 bits over the mesh. So are those of
    a section whose packed step would pass 4 mm. The rest are packed at 11, 11 and 10 bits over the
-   section's box.
+   section's box. A section reads shared vertices from one page of 65,536. When a page is full, the
+   next section starts a new page, and a shared vertex it needs from an earlier page is stored again.
+   A mesh holds at most 256 pages.
 4. The section trees and the top tree come from median splits. Leaf boxes enclose the decoded
    vertices.
 5. One data run covers each range of primitives with the same filter and user data.
@@ -259,7 +305,6 @@ change size.
   instances by number.
 - An edit of an owner placement does not move collision.
 - The encoder writes triangles and quads only. An installed custom primitive re-encodes as its hull.
-- The encoder writes no shared vertex pages, so a mesh holds at most 65,536 shared vertices.
 - A mesh with user strings is not written.
 - Only a shape in its own per-mesh packfile can change. Collision inside a shape array is view only.
 - Moving vertices refuses a mesh with a cylinder primitive, and a convex shape that stores

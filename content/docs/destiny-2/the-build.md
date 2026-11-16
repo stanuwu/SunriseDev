@@ -1,6 +1,6 @@
 ---
 title: "The build"
-date: 2026-10-15
+date: 2026-11-16
 description: "The Destiny 2 build Sunrise targets, its reference build, and how it differs from newer builds and Destiny 1."
 weight: 5
 ---
@@ -77,9 +77,9 @@ The engine allocates its long-lived state in named blocks through one function. 
 such call sites. The names are obfuscated with a per-string rolling XOR, and 309 of them decode.
 They include the world controller's managers (`world controller state manager`,
 `world controller slice set manager`, `world controller matchmaking manager` and others) and the
-network blocks (`network simulation globals`, `bap connection manager globals`). Fourteen names are
-not in the 2017 beta. Among them are `Steam QoS globals`, `gambit slicer globals` and
-`player melee finisher registry handle`. All of them fit a 2020 Steam build.
+network blocks (`network simulation globals`, `bap connection manager globals`). Names such as
+`Steam QoS globals`, `gambit slicer globals` and `player melee finisher registry handle` fit a 2020
+Steam build.
 
 ## The naming donor: PS4 build 87221
 
@@ -106,8 +106,8 @@ What transfers:
 
 - Class names. Build 86657 has no Bungie RTTI, so class names come from here.
 - 1,917 log lines are identical to those in build 86657, character for character.
-- Struct offsets on the ActivityClient. Seven offsets were checked and all seven match. Only that
-  one class was checked.
+- Struct offsets, where checked. Seven ActivityClient offsets match, and so do the three activity
+  fields of the family-4 character object. No other struct was checked.
 
 What does not transfer:
 
@@ -172,5 +172,5 @@ Destiny 2 runs the Physics Host in Bungie's data centers, beside the Mission Hos
 
 - Whether the package build time of 2020-08-25, two days after the executable, means a later
   content patch shipped with the same executable.
-- Whether PS4 build 87221 struct offsets hold beyond the ActivityClient.
+- Whether PS4 build 87221 struct offsets hold beyond the structs checked so far.
 - The exact Destiny 1 layouts for the authority mask messages.

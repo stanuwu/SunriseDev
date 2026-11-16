@@ -1,6 +1,6 @@
 ---
 title: "Items, characters and inventory"
-date: 2026-11-08
+date: 2026-11-16
 description: "The account, character and item objects the client holds, and the package tables they point into."
 weight: 30
 ---
@@ -75,9 +75,24 @@ The account object holds everything shared by all characters. Its main ranges:
 | `+42040` | account objective values, one i32 per objective |
 | `+66840` | four per-character unlock blocks of 256 flags and 256 values |
 | `+74384` | profile unlock flags, including entitlements |
+| `+74908` | the store change generation |
+| `+74912` | the platform-store sync state, a signed byte |
 
 The character select screen counts characters from the roster at `+136`. A separate roster list
 object carries the same layout, but the select screen does not read it.
+
+### The store sync
+
+Two client requests concern the platform store. The ownership manager sends bdLobby service 21,
+purchased offers, and waits in `waiting_for_bap_refresh` until service 22 answers. The Store also
+sends web-service opcode 104, which carries two bools of unknown meaning. The account object
+carries the result:
+
+- `+74908` is compared old against new only. It is never dereferenced, so it acts as a generation.
+- `+74912` starts at 0, the sync-pending state. Silver reads "sync pending" while it is 0. Writing 5
+  is assumed unsafe.
+
+Which non-zero state the client reads as synced is unverified.
 
 ## The character object
 
@@ -99,6 +114,9 @@ The character object holds one character's inventory and equipment.
 | `+19424` | the periodic-reset struct |
 | `+37704` | character unlock flags |
 | `+41800` | character objective values |
+| `+45892` | the previous activity, a u16 activity index |
+| `+45894` | an override for the previous activity; `0xFFFF` is absent |
+| `+45896` | the current activity: the activity whose orbit bubble the character is in |
 
 The inventory row count at `+48` is the highest used row plus one. It is not the item count. Items
 are placed per bucket, so rows can have gaps.
@@ -109,6 +127,13 @@ copy and resends until they match. Every other range is server state.
 The roster mirror is client state. A record with a non-zero first word is a roster member, so a
 server sends the whole block as zeros. A non-zero key there is a phantom member that takes a record
 the real members need.
+
+The three activity fields feed the launch transition. The transition reader takes its "from"
+activity from `+45894` when present, else from `+45892`. It resolves that activity's destination,
+and falls back to the first activity of the new-character orbit destination when that misses. The
+group-session parameter `previous-activity` is seeded from `+45892`. The destination of `+45896`
+is the transition's from-destination and the orbit backdrop. A zero in `+45892` or `+45894` names
+activity 0, not an empty field.
 
 The last-orbited destination must be a destination that belongs to an Orbit slice set. Naming any
 other destination row makes the orbit map log `Failed to find the Orbit slice-set name for
@@ -157,17 +182,12 @@ struct EquipmentRef {            /* 8 bytes */
 
 The light summary at character `+11616` holds two arrays of 20 `{u16 definition, u16 pad, i32 score}`
 entries. Profile slots come first, then character slots. Then come the aggregates: the number of
-slots that count, the summed score, and the average as an integer and as a float.
-
-Sunrise computes the same average in
-`src/state/equipment/light/calculation/equipment_light_calculation.cpp`. It sums every slot, counts
-the slots with a positive score, and divides:
+slots that count, the summed score, the average as an integer and as a float, and a damage scalar
+the client recomputes from the integer average.
 
 ```c
-/* From evaluate(): a character with nothing powered has no average. */
-candidate.divisor = divisor_for(aggregate);
-candidate.total   = (int32_t)wideTotal;
-candidate.average = candidate.divisor == 0 ? 0 : candidate.total / candidate.divisor;
+/* The light average: a character with nothing powered has no average. */
+average = (divisor == 0) ? 0 : total / divisor;   /* divisor: slots that count */
 ```
 
 ### Periodic resets
@@ -736,11 +756,15 @@ The flag space has 21613 slots and the value space 13231.
 - The other no-byte slots read false, unless an override list writes them.
 
 A second route exists. One more pushed object, family 5, carries two override lists of
-`{slot, value}` pairs, 100 rows each. The client copies them into the buffer after every mapping table, with no bounds or
-kind check. So an override can set a slot that has no backing byte, and can clear most others. A
-flag set by progression cannot be cleared this way: progression writes a lower-priority buffer that
-a 0 falls through to. The slot is a signed 16-bit raw offset, so a bad slot writes out of bounds.
-Keep flag slots in 0 to 23499 and value slots in 0 to 15499.
+`{slot, value}` pairs, 100 rows each. The client copies them into the buffer after every mapping
+table, with no bounds or kind check. So an override can set a slot that has no backing byte, and
+can clear most others. A flag set by progression cannot be cleared this way: progression writes a
+lower-priority buffer that a 0 falls through to. The slot is a signed 16-bit raw offset, so a bad
+slot writes out of bounds. Keep flag slots in 0 to 23499 and value slots in 0 to 15499.
+
+Some item definitions list flag slots that should read true while the item is held. When such a
+slot has no backing byte, only the override lists can set it. 100 rows do not hold every held
+item's flags at once. Which client reader consumes the item's list is unverified.
 
 Entering an activity also writes flags. The activity record carries a write list, and every value in
 it is 2. Across all 1170 activities that is 5892 writes to 389 slots, and only 2 of those slots are

@@ -1,6 +1,6 @@
 ---
 title: "Time and frame pacing"
-date: 2026-11-08
+date: 2026-11-16
 description: "How the engine paces frames at 30 Hz, turns frame time into ticks, and counts gameplay and UI time."
 weight: 20
 ---
@@ -81,6 +81,8 @@ just written.
 
 | offset | type | meaning |
 |---|---|---|
+| `+0x00`, `+0x04` | float | real frame time in seconds, clamped to 0 to 10 s; 0 while the game is paused |
+| `+0x08` | float | a second frame instance time in seconds; meaning unverified |
 | `+0x0C` | float | frame time in seconds |
 | `+0x10` | float | game time step in seconds |
 | `+0x14` | int32 | ticks this frame |

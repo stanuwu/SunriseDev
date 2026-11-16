@@ -1,6 +1,6 @@
 ---
 title: "The world model"
-date: 2026-11-08
+date: 2026-11-16
 description: "Activity, scenario, state, region, slot, squad: the words the other pages use."
 weight: 20
 ---
@@ -71,14 +71,16 @@ The slot type decides which methods work. Calling a method on the wrong type is 
 | type | what it is | common name prefix | main methods |
 |---|---|---|---|
 | 1 | squad spawner | `SQ_` | `assign_combat_objective` (on the slot), `place` (on the squad) |
-| 2 | one combatant or actor in a squad | `SQ_<squad>_<name>` | `run_atoms`, `play_actor_path`, `play_actor_action`, `play_sequence`, `sequences`, `retire_actor`, `bind_combatant_to_squad` |
-| 3 | objective | `OBJ_` | `reset_objectives`, target of `assign_combat_objective` |
+| 2 | one combatant or actor in a squad | `SQ_<squad>_<name>` | `run_atoms`, `play_actor_path`, `play_actor_action`, `set_actor_controls`, `deliver_passengers`, `play_sequence`, `sequences`, `retire_actor`, `bind_combatant_to_squad` |
+| 3 | objective | `OBJ_` | `reset_objectives`, `task_counter`, target of `assign_combat_objective` |
 | 4 | authored object (prop, pickup, chest) | `O_` | `set_object_active`, `set_interactable_object` |
 | 5 | authored sequence | `SEQ_` | `play_sequence` |
 | 6 | cinematic | varies | `set_cinematic_active` |
 | 11 | music sensor | varies | `set_music_section` |
 | 20 | damage monitor | varies | `watch_damage` |
 | 23 | device (door, lift, lever, shield) | `D_` | `transition`, `set_channel`, `applied` |
+| 24 | object channels | varies | `set_object_channels` |
+| 26 | hop-on sensor | varies | `attach_hop_on`, `detach_hop_on` |
 | 30 | player occupancy monitor | `PM_` | `set_occupancy_condition` |
 | 31 | player trigger | `PT_` | `fire_trigger`, `disarm_trigger` |
 | 32 | volume toggle | varies | `set_volume_active` |
@@ -95,8 +97,8 @@ The slot type decides which methods work. Calling a method on the wrong type is 
 | 65 | Ghost link (scan) | varies | `set_ghost_link`, `ghost_link` |
 | 66 | spawn rule | `SR_`, `..._SPAWNRULE` | used as `spawn_rule` in `place` |
 | 68 | directive sensor (HUD objective) | `M_DIRECTIVE_SENSOR_...` | `set_directive`, `clear_directives` |
-| 70 | engagement sensor | `M_ENGAGEMENT_SENSOR_...` | used as `audience` in `set_directive` |
-| 71 | public event sensor | `M_PUBLIC_EVENT_SENSOR_...` | `set_public_event_state` |
+| 70 | engagement sensor | `M_ENGAGEMENT_SENSOR_...` | `set_engagement`; used as `audience` in `set_directive` |
+| 71 | public event sensor | `M_PUBLIC_EVENT_SENSOR_...` | `set_public_event_state`; used as `event` in `set_directive` |
 
 The prefixes are an authoring habit, not a rule. Always check the `type` field in the generated
 module. A slot with no authored name is named after its slot index in hex, for example
@@ -174,3 +176,6 @@ reconnect.
 
 Plain Lua values, such as a local table, do not survive a reload. Keep anything that matters in
 variables. See [How a script runs](/docs/mission-scripting/program-model/).
+
+A **per-save flag** is a named boolean or integer kept in the player's save. It outlives the
+activity. See [Per-save flags](/docs/mission-scripting/lua-api/#per-save-flags).

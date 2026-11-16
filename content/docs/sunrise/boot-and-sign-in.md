@@ -1,6 +1,6 @@
 ---
 title: "From launch to orbit"
-date: 2026-11-08
+date: 2026-11-16
 description: "How the game reaches Sunrise, signs on, opens its BAP link and walks the boot steps to orbit."
 weight: 30
 ---
@@ -43,8 +43,9 @@ The BAP link is a real TCP connection. Sunrise runs a listener on the loopback a
 (`src/server/transport/bap_listener.cpp`).
 
 - It binds `127.0.0.1` on the BAP port. The default port is 30974. The same setting feeds the
-  SignOn reply, so both always agree.
-- It holds up to 8 connections at once (`src/client/network/consumer.h`). The main link and each
+  SignOn reply, so both always agree. A [co-op](/docs/sunrise/co-op/) host binds
+  `server.bap_bind` instead.
+- It holds up to 128 connections at once (`src/client/network/consumer.h`). The main link and each
   Activity Host link take one slot.
 - It is nonblocking. The server thread services it in short slices.
 - Each connection gets its own session slot (`src/server/bap/bap_route.cpp`). Closing the socket
@@ -218,7 +219,9 @@ services:
 | 42 -> 43 | matchmaking, 8 request kinds | the answer for that kind; the activity configuration sets the big-fireteam threshold to 2 |
 | 44 -> 45 | clan | empty clan data |
 | 304 -> 305 | sign a Steam certificate | the client's own certificate, wrapped |
-| 21 -> 22, 34 -> 35, 36 -> 37, 38 -> 39, 40 -> 41, 48 -> 49, 50 -> 51, 306 -> 307 | other requests the client waits on | empty reply |
+| 21 -> 22 | refresh purchased offers | empty reply, then a family 4 update with a new Store wallet generation; see [Rewards and progress](/docs/sunrise/save-data/#rewards-and-progress) |
+| 300 | a peer's address, for a direct gameplay connection | no reply |
+| 34 -> 35, 36 -> 37, 38 -> 39, 40 -> 41, 48 -> 49, 50 -> 51, 306 -> 307 | other requests the client waits on | empty reply |
 | 121 -> 122, 302 -> 303 | link setup | empty reply |
 | 250 -> 251 | keepalive | empty reply |
 | 29, 171 | client notifications | no reply; they have no response service |

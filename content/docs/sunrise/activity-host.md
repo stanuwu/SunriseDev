@@ -1,6 +1,6 @@
 ---
 title: "The Activity Host"
-date: 2026-11-08
+date: 2026-11-16
 description: "How Sunrise loads the client into a destination and serves the activity link after that."
 weight: 50
 ---
@@ -173,6 +173,8 @@ maps each message id to its handler. The handlers are in
 | 11 | `start_new_activity` | request | the same snapshot; with `server.activation.default_client_activation` off, recorded only |
 | 20 | entity slot request | request | grants free slots with message 0 |
 | 21 | entity slots | report | releases the returned slots; no reply |
+| 13 | reservation request | request | stages the member seat reservation it asks for |
+| 14 | reservation release | report | releases the seat; the host keeps its own row and a row that still holds entity slots |
 | 22 | client authoritative data | report | commits region, spawn and teleport state; see below |
 | 23 | client identity | report | commits the identity; sends message 12 on a private link |
 | 38 | membership acknowledgement | report | records the acknowledged revision; no reply |
@@ -181,9 +183,10 @@ maps each message id to its handler. The handlers are in
 | 27 | authority purge request | request | answers with a purge notice that keeps the client's mask and reason |
 | 29 | authority reset acknowledgement | report | records the answer to the host's message 28 |
 | 31, 32 | authority query answer | report | records the answer to the host's message 30 |
-| 33 | authority abdication | report | releases authority over the named entities |
+| 26, 33 | authority abandon, abdication | report | releases the named bubble and entities, so another client can take them |
+| 37 | connectivity failure | report | records the peer connection failure; no reply |
 | 6 | `sensor_sense_update` | report | decoded and passed to the host runtime |
-| 19 | incident | report | decoded and passed to the host runtime |
+| 19 | incident | report | decoded and passed to the host runtime; kills also advance bounties ([Rewards and progress](/docs/sunrise/save-data/#rewards-and-progress)) |
 | 16 | keepalive request | report | recorded only |
 
 Every other client message in the route table is recorded only. It gets no reply.
@@ -208,8 +211,11 @@ The host pushes when its own state changes. In
 - an entity retirement that is due
 - the answer to the client's arrival report, once the client is in the world
 - a move of the client into another region, which changes the advertised host
-- a host teleport the host armed
+- a host teleport or a wipe the host armed
 - an authority reset or an authority query the host started
+- a bubble that another link released while this client is inside it
+- a release in a bubble the client has left
+- mission content a private link places in a public bubble, sent on the public link
 
 The transport checks for these on its 50 ms poll. While a host output such as a script request is
 pending, it checks on every pass instead, so a request does not wait out the interval.
@@ -299,19 +305,40 @@ reported as `transport_staged`. The client sends no acknowledgement for an Auth 
 strongest outcome the host can prove. Where the slot reports back, a later Sense report shows what
 the client applied.
 
-The host can also send an incident, message 19, through the same output slot.
+The host can also send an incident, message 19, through the same output slot. A script asks for
+one with `send_incident`; see [Mission Scripting](/docs/mission-scripting/). While an incident waits
+for that slot, the host holds the next script request.
+
+## Shared activities
+
+Several clients can share one activity session in [co-op](/docs/sunrise/co-op/). The host keeps
+one mission state for all of them:
+
+- Each Auth state and each script output goes to every client of the activity.
+- A client that joins late arrives at the running mission state.
+- **One client simulates each bubble.** That client's link holds the bubble's grant. The host grants
+  a free bubble to the first client inside it, and the client keeps it until it releases it with
+  message 26 or 33.
+- Outputs for a bubble go on the link that holds it. Reports that only the simulating copy can
+  make, such as entity damage, are taken only from that link.
+- When a link closes or reconnects, every bubble it held is released. A client still inside takes
+  it over, so the bubble's enemies keep running.
+
+A sole client holds the bubbles it enters, as before. The grants are in
+`src/state/activity/bubble_authority/`.
 
 ## Where mission scripts plug in
 
-The server runs one service slice at a time on its own thread. Each slice runs four stages in a
+The server runs one service slice at a time on its own thread. Each slice runs five stages in a
 fixed order, in `src/server/runtime/server_runtime.cpp`:
 
 | order | stage | what it does |
 |---:|---|---|
-| 1 | transport | reads client frames and stages answers and pushes |
-| 2 | host | applies queued reports and turns them into events |
-| 3 | mission | serves the Studio command link, runs script callbacks on new events and timers, and swaps in reloaded scripts |
-| 4 | gameplay | the gameplay services |
+| 1 | bap | the co-op links: a guest's link to its host, and the host's friends and chat |
+| 2 | transport | reads client frames and stages answers and pushes |
+| 3 | host | applies queued reports and turns them into events |
+| 4 | mission | serves the Studio links, runs script callbacks on new events and timers, and swaps in reloaded scripts |
+| 5 | gameplay | the gameplay services |
 
 The loop from a report to a request:
 

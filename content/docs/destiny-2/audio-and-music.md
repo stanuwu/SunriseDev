@@ -1,7 +1,7 @@
 ---
 title: "Audio and music"
-date: 2026-10-15
-description: "The game's Wwise banks, music transitions, random playlists, switches, clip automation and 2D panning."
+date: 2026-11-16
+description: "The game's Wwise banks, destination music and the music sensor, music transitions, random playlists, switches, clip automation and 2D panning."
 weight: 88
 ---
 The game's audio is Wwise. Sound events and their banks are package entries. The music engine inside
@@ -32,6 +32,40 @@ The Vorbis decoder writes 32-bit float samples. It does not clip them, so a deco
 exceed full scale until the mix. Voice gain applies before any 16-bit conversion.
 
 Weapon sound wiring is on [Weapons and perks](/docs/destiny-2/weapons-and-perks/#weapon-sounds).
+
+## Destination music
+
+The install holds 308 banks with music objects: 48,644 tracks, 29,088 segments, 2,636 playlists and
+638 music switches. Every track source is Vorbis with prefetch streaming. A destination bank has
+this shape:
+
+| object | holds |
+|---|---|
+| root music switch | the output bus; no argument |
+| theme switch | one argument: the music state group |
+| playlist per theme | a sequence root and its segment leaves |
+| segment | first marker the entry cue, last marker the exit cue |
+| track | one Vorbis source and one clip |
+| play event | a Play action on the theme switch |
+
+The entry and exit marker ids are the same in every segment: `43573010` and `1539036744`. Playlist
+rules use sync 7, the exit. A playlist item with loop count 0 loops forever. Transition and playlist
+flags are bytes, and installed banks store both 1 and `0xFF`.
+
+### The music sensor
+
+Slot type 11, `music_sensor`, picks the music state. It is an entity config whose slot record holds
+a section table at `+104`. Each row points at one of two records:
+
+| class | size | fields |
+|---|---:|---|
+| `0x80804E95` | 12 | event tag, state group, state |
+| `0x80804E94` | 8 | event tag or `0xFFFFFFFF`, state |
+
+997 sensors are installed, and 786 of them have no rows. Every `0x80804E95` event tag is an audio
+event, and its state group is an argument of a music switch in that event's bank. The applier
+copies the 1,048-byte Auth and restarts a local evaluator. That an Auth mask bit N selects section
+row N is assumed.
 
 ## Music transitions
 
@@ -188,6 +222,8 @@ channels at 0.707 on both sides, LFE dropped, and back and side channels at 0.70
 - Audio device timing, plug-in effects and bus parameter evaluation.
 - The full Wwise action set.
 - Container jumps that need live playlist state.
+- How the music sensor's Auth selects a section row, and what a `0x80804E94` row does with no state
+  group.
 
 ## Related pages
 

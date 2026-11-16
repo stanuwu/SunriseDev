@@ -1,6 +1,6 @@
 ---
 title: "Activities and destinations"
-date: 2026-11-08
+date: 2026-11-16
 description: "The activity and destination tables, how the client loads a level and picks a spawn point, how a mission is authored, public regions and waypoints."
 weight: 40
 ---
@@ -224,24 +224,22 @@ struct SliceSetState {                  /* 76 bytes, class 0x8080924F */
     uint8_t  isPublic;                  /* +0x0C  1 = a public region */
     uint8_t  unmapped1[15];
     uint32_t mapBubbleIndex;            /* +0x1C  the bubble's number on its map */
-    uint8_t  flags[32];                 /* +0x20  ORed into the world object */
+    uint8_t  regionMask[32];            /* +0x20  one bit per map region row; ORed into the world object */
     uint32_t ownerBubbleHash;           /* +0x40 */
     uint32_t sliceSetTag;               /* +0x44 */
     uint8_t  pad1[3];
-    uint8_t  skipFlags;                 /* +0x4B  0 applies the flag block */
+    uint8_t  skipFlags;                 /* +0x4B  0 applies the region mask */
 };
 ```
 
+The region mask also decides what survives a slice-set switch. The switch deletes every root object
+unless the object's region row is set in the new state's mask. An object standing in a crossing
+band sits on the connector row, so a state must also set the bits of its connector rows. Otherwise
+the player is deleted and respawned instead of keeping position.
+
 A bubble's states each take one slice set. A bubble owns a run of 8 slice-set indices, so its first
 state's index is `bubble * 8`, and state `s` is `bubble * 8 + s`. A region index and a slice-set
-index are the same number. Sunrise has the same rule in
-`src/middleware/content/packages/tables/region_reader.h`:
-
-```c
-constexpr uint32_t region_index(uint32_t bubbleIndex) {
-    return bubbleIndex * kSliceSetIndexFactor;      /* kSliceSetIndexFactor == 8 */
-}
-```
+index are the same number. A scenario holds at most 64 bubbles.
 
 When the activity starts, the server sends one state byte per bubble. Only two values are legal:
 
@@ -270,6 +268,18 @@ slots cannot apply, and the other way round.
 A bubble also has a number on its map, separate from its ordinal in the scenario. Two activities on
 one map can give the same bubble different ordinals. The slice-set state record carries the map
 number at `+0x1C`.
+
+The map number is a row of the map definition's region table (class `0x80809962`). It has three
+kinds of row:
+
+| kind | role |
+|---:|---|
+| 0 | one per scenario bubble; its owner field is the bubble's ordinal |
+| 1 | a connector between two bubbles |
+| 2 | a shared load region |
+
+Each slice set lists its connector rows and its shared rows. The EDZ has 170 rows: 64 of kind 0,
+70 of kind 1 and 36 of kind 2.
 
 A map root tag lists one record per bubble. It names them by 64-bit name hash, not by tag, so a
 walk must resolve them through the
@@ -384,17 +394,18 @@ The Leviathan entrance uses bubble 2 and spawn set `0x8029E4B4`.
 A set that is valid package data but not bound to bubble 2 places the player elsewhere. The client
 then requests the gardens slice set, not the entrance.
 
-Sunrise applies the same two tests in
-`src/state/activity/destination/activity_destination_spawn_binding.cpp`. It uses the bubble mask,
-through the map-index table, to pick a bubble that offers the set (bounds checks removed here):
+So a host checks both tests before it names a set. A bubble offers a set when bit `mapIndex` of the
+set's container mask is set:
 
 ```c
-const std::size_t mapIndex = layout.bubbleMapIndices[bubble];
-return (row.bubbleMask[mapIndex / 8] >> (mapIndex % 8) & 1U) != 0;
+bool bubble_offers_set(const Container *c, uint32_t mapIndex)
+{
+    return (c->bubbleMask[mapIndex / 8] >> (mapIndex % 8)) & 1;
+}
 ```
 
-It also drops a set whose package the destination does not load, and sends the unset hash instead.
-A set named by an explicit override skips this package test.
+A set whose package the destination does not load fails the second test. The safe answer then is
+the unset hash.
 
 ## How a campaign mission is authored
 
@@ -627,6 +638,10 @@ Seven patrol tiles share one account flag in that expression, slot 1063, beside 
 vendor rows, so setting it has effects beyond the tiles. The display expression only sets one bit of
 the tile. Whether the tile is present at all depends on its graph and row resolving.
 
+The client keeps one runtime row per graph, with room for 64 graphs. A destination's landing zones
+are map node rows; see
+[The map screen tables](/docs/destiny-2/content-catalogs/#the-map-screen-tables).
+
 ## Public and private regions
 
 A destination is split into regions. A private region belongs to one fireteam. A public region, such
@@ -645,6 +660,8 @@ The host names the region the client moves to.
 |---|---|
 | on entry | activity message 1: the slice-set index and spawn hash in its state block |
 | mid-activity | activity message 12: a host teleport, with a state, a token, a slice-set index and a name hash |
+| walking across a bubble border | nothing; the client starts the switch itself (below) |
+| fast travel inside the destination | nothing; the map arms a local teleport, see [Landing zones](/docs/destiny-2/content-catalogs/#landing-zones) |
 
 A transition finishes only when the host publishes a region record in message 12's membership
 block. The block holds a table of up to 64 region records of 232 bytes. The client waits for the
@@ -655,6 +672,19 @@ host-tabulated data for it. Waiting.` about once a second, with no timeout.
 After a host teleport, the client reports its own teleport state back as 0 when it has spawned. The
 host's answer to that report must clear the teleport block. Otherwise the client holds the teleport
 screen.
+
+### Walking between bubbles
+
+Each frame the client finds the tome-0 cluster the player stands in, using the active bubble's id
+map. It reads that cluster's record in the bubble's zone-crossing table (class `0x80809756`). A
+record with a connector names a kind-1 connector row and a kind-0 destination row. The destination
+row's owner is the target bubble. A record kind also marks bands near the border, where the client
+loads the neighbour's slice set ahead of the switch.
+
+So walking between two bubbles needs, per bubble, an id map whose key is that bubble, a tome 0 with
+a cell under the walkable ground, a zone-crossing table, and connector rows listed in both slice
+sets. The switch stops when the player is in no tome-0 cell. The tome and the id map are on
+[World geometry and collision](/docs/destiny-2/world-geometry-and-collision/#the-id-map).
 
 ### The transition stages
 

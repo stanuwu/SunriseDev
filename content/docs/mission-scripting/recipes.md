@@ -1,6 +1,6 @@
 ---
 title: "Recipes"
-date: 2026-11-08
+date: 2026-11-16
 description: "Short answers to how do I spawn, open, show, play, wait and finish."
 weight: 70
 ---
@@ -26,13 +26,14 @@ source.
 
 ## Contents
 
-- Basics: constants, variables, timers, phases, random numbers, lists
-- Where the player is: arrival, regions, states, triggers, occupancy
-- Enemies: squads, counts, objectives, clears, damage
+- Basics: constants, variables, per-save flags, timers, phases, random numbers, lists
+- Where the player is: arrival, regions, states, moves, triggers, occupancy
+- Enemies: squads, counts, temperaments, objectives, clears, losses, alert, damage
 - The world: devices, objects, interactables, filters, darkness, map generators
-- Presentation: goals, goal counters, dialogue, music, public events, idles, scenes, cinematics
-- Actors: paths, abilities, atoms, sequences, commands
-- Flow: request results, step graphs, several areas, checkpoints, completion
+- Presentation: goals, goal counters and clocks, dialogue, notifications, music, public events,
+  idles, scenes, cinematics
+- Actors: paths, abilities, atoms, controls, carriers, sequences, commands
+- Flow: request results, step graphs, several areas, checkpoints, activity flags, completion
 - Players: peers and party life
 
 ---
@@ -84,6 +85,20 @@ return {
 
 The mark is stored, so a reload does not run the work again.
 
+### Remember something across launches
+
+A variable lasts for one activity. A per-save flag lasts in the player's save.
+
+```lua
+if context:get_flag("intro_seen") ~= true then
+    context:set_flag("intro_seen", true)
+    -- first launch on this save
+end
+```
+
+A flag holds a boolean or an integer. `set_flag(name, nil)` removes it. Each mod has its own
+flags. See [Per-save flags](/docs/mission-scripting/lua-api/#per-save-flags).
+
 ### Wait some time
 
 ```lua
@@ -134,22 +149,24 @@ that names the stage.
 
 ### Random numbers
 
-`math.random` is removed. Keep a seed in a variable and step it.
+`math.random` is removed. `context:random()` returns a server random number in [0, 1).
 
 ```lua
-local function next_seed(seed)
-    return (seed * 6364136223846793005 + 1442695040888963407) & 0x7FFFFFFFFFFFFFFF
-end
-
-local function roll(context, state, sides)
-    local seed = next_seed(state:variable("rng") or 0x2545F4914F6CDD1D)
-    context:set_variable("rng", seed)
-    return 1 + ((seed >> 17) % sides)
+local function roll(context, sides)
+    return 1 + math.floor(context:random() * sides)
 end
 ```
 
-To vary the start, mix in a value from an event, such as `event.sequence` (a decimal string).
-`scripts/tangled_shore/port.lua` shows a full example with a shuffle.
+A draw is not stored. Keep a choice in a variable when a reload must see the same one:
+
+```lua
+if state:variable("boss_room") == nil then
+    context:set_variable("boss_room", roll(context, 3))
+end
+```
+
+To run your own generator instead, keep a seed in a variable and step it.
+`scripts/tangled_shore/port.lua` does this with a shuffle.
 
 ### Walk lists without `pairs`
 
@@ -321,8 +338,20 @@ With options:
 context:select_state(mission.states.STATE_BOSS_ROOM, {
     Slot.O_REWARD_CHEST,            -- kept out of the seed
     retire_placed_props = true,     -- end the old state's map props before the move
+    spawn_set_hash = 0x8029E4B4,    -- arrive at this spawn set
 })
 ```
+
+### Move the party to a spawn set
+
+```lua
+context:teleport{region = mission.states.STATE_CAVE.region_index, spawn_set_hash = 0x8029E4B4}
+```
+
+- Every player in the party sees a loading screen, then arrives at the spawn set.
+- The region must declare the spawn set. Read the hash off **Closest spawn**, as above.
+- It is refused in a public activity and during a checkpoint wipe.
+- Use `select_state` when the move also needs another authored state.
 
 ### Know when the player walks into a trigger
 
@@ -461,6 +490,20 @@ context:squad(Squad.SQ_GUARDS):place{
 
 The rule must be a type-66 slot.
 
+### Set a squad's temperaments
+
+A temperament is a behavior switch of the squad's actors. Take it from `mission.ActorTemperament`.
+
+```lua
+local T = mission.ActorTemperament.SQ_GUARDS
+context:squad(Squad.SQ_GUARDS):place{temperaments = {T.KEY_1A2B3C4D}}
+```
+
+- Every member merges the list. Up to 6, each once.
+- To change it on a live squad without a new spawn, pass `temperaments` to
+  `assign_combat_objective` on the squad's slot.
+- An empty list clears them. Leaving it out keeps the last list.
+
 ### Give a squad an objective
 
 ```lua
@@ -501,6 +544,10 @@ return {
 }
 ```
 
+A group's `tasks` list holds each task's bounds. `objective:task_counter{group = g, task = n}` reads
+task `n`'s counter, from 0. A task takes no more squads once the counter reaches its
+`counter_limit`.
+
 ### Wait until an encounter is cleared
 
 ```lua
@@ -527,6 +574,29 @@ end,
 
 `squad_state` carries the same counts and also fires on the first report.
 
+`squad_member_lost` fires when one member slot's count rises. Sunrise reads that count as members
+lost; the game-side meaning is unverified. For deaths, prefer `entity_died`.
+
+```lua
+on_event_squad_member_lost = function(context, state, event)
+    if lib.is_slot(context, event, Slot.SQ_ESCORT) and event.member_slot == 0 then
+        -- member slot 0's count rose; event.lost_count is the new count
+    end
+end,
+```
+
+### Know when a squad is alerted
+
+```lua
+on_event_squad_state = function(context, state, event)
+    if lib.is_slot(context, event, Slot.SQ_GUARDS) and event.alert_level >= 2 then
+        -- 2 alerted, 3 in combat
+    end
+end,
+```
+
+A change of the alert level alone raises `squad_state`.
+
 ### React when a squad is first hurt
 
 `squad_provoked` fires on the first accepted damage to a squad. It has no `slot` field. Match the
@@ -552,6 +622,9 @@ on_event_damage_state = function(context, state, event)
     end
 end,
 ```
+
+A combatant reads -1 for `health` and `shield` while `suppressed` is true, and before
+`first_auth_applied` is true. Skip those reports.
 
 To watch an object instead, bind a damage monitor to it:
 
@@ -621,8 +694,27 @@ context:activate_objects{
 
 - `activate_objects` groups objects that share an owner into one request each.
 - `set_object_active{with = {...}}` sends up to 63 more objects with the first one.
+- `set_object_active{at = context:slot(Slot.SQ_X)}` spawns the object at the centre of that
+  squad's living members, for example a drop from a killed boss.
 - *Field note:* a seeded object spawns when its group registers. To spawn it later, keep it out of
   the seed with `omit`, then activate it.
+
+### Change an object without respawning it
+
+```lua
+context:slot(Slot.O_TERMINAL):set_interactable_object{used = true, usable = false, respawn = false}
+```
+
+- `usable = false` keeps the object in place, but no player can use it.
+- `respawn = false` keeps the object's generation, so the client updates it where it stands.
+- `timer = {elapsed, remaining, active}` sets the object's timer component. `remaining = 0`
+  completes it while `active` is true.
+
+A type-24 slot drives an object's own channels:
+
+```lua
+context:slot(Slot.O_BEAM_CHANNELS):set_object_channels{values = {1.0, 0.5}, blend_seconds = 2}
+```
 
 ### Let the player use an object
 
@@ -685,9 +777,10 @@ context:slot(Slot.OF_ARENA):set_object_filter{
 | key | adds |
 |---|---|
 | `players` | players only |
-| `target` | one type-4 object |
+| `target` | one type-4 object, or one type-2 combatant |
 | `targets` | up to 8 type-4 objects |
 | `squad` | one type-1 squad |
+| `squads` | up to 8 type-1 squads |
 | `inside` | objects inside a type-60 volume |
 | `inside_any` | objects inside any of up to 5 volumes |
 
@@ -711,7 +804,8 @@ context:slot(Slot.MAP_GENERATOR_SENSOR):generate_map{seed = 12345, enabled = tru
 ```
 
 - The slot must be type 37.
-- `lib.campaign` has `campaign.run_seed(context)`, which gives a new seed on each attempt.
+- `lib.campaign` has `campaign.run_seed(context)`, which gives a new seed on each attempt. For a
+  random seed, use `math.floor(context:random() * 4294967295)`.
 - The other arguments are raw inputs whose meaning is not known yet. See
   [Lua API reference](/docs/mission-scripting/lua-api/).
 
@@ -754,6 +848,29 @@ context:slot(Slot.M_DIRECTIVE_SENSOR_X):set_directive{
 - `progress` holds 1 to 4 int32 values, for example the current count and the maximum.
 - Send the goal again with new values each time the count changes.
 
+### Show a countdown on the goal
+
+```lua
+context:slot(Slot.M_DIRECTIVE_SENSOR_X):set_directive{
+    directive = Directive.X,
+    clock = {remaining = 90, total = 120},
+}
+```
+
+`remaining` and `total` are whole seconds. `remaining` may not pass `total`.
+
+### Show a notification
+
+```lua
+local incident = require("sunrise.incidents")
+context:send_incident{target = incident.Notification.A_VEX_TIMEGATE_IS_ACTIVE}
+```
+
+- `sunrise.incidents` names every notification after its English text. `incident.Text[target]`
+  holds the text.
+- Leave out `payload` for a notification. The client shows its text.
+- The `effect_result` outcome is `queued` once the host accepts it.
+
 ### Hide the goal
 
 ```lua
@@ -793,7 +910,7 @@ context:slot(Slot.MUSIC_SENSOR):set_music_section{section = 3}
 
 ```lua
 context:slot(Slot.M_PUBLIC_EVENT_SENSOR_80FD9392):set_public_event_state{
-    area = context:slot(Slot.M_PUBLIC_EVENT_SENSOR_80FD9392),
+    area = context:slot(Slot.EVENT_AREA_OBJECT),
     leave_seconds = 30.0,
 }
 ```
@@ -801,8 +918,13 @@ context:slot(Slot.M_PUBLIC_EVENT_SENSOR_80FD9392):set_public_event_state{
 - `area` is the object whose zone bounds the event.
 - `leave_seconds` is how long a player may be outside before the client reports it.
 - `player` defaults to this link's player.
-- `lib.freeroam` runs whole public event sites: it resets the objective, places the squads, sends
-  this request, and restarts the event after a cooldown. See
+- *Field note* (`lib/freeroam.lua`): passing the sensor's own slot as `area` crashes the client.
+  Which object to pass is unverified.
+- `context:public_event_schedule{site = key}` reads when the authored schedule starts and ends an
+  event at a site. See [Other queries](/docs/mission-scripting/lua-api/#other-queries).
+- To show the event on a goal, pass the sensor as `event` in `set_directive`.
+- `lib.freeroam` runs whole public event sites: it resets the objective, places the squads and
+  restarts the event after a cooldown. See
   [The shared script libraries](/docs/mission-scripting/libraries/).
 
 ### Play NPC idle animations
@@ -897,7 +1019,8 @@ end,
 context:slot(Slot.SEQ_WAVE_ANNOUNCE_START):play_sequence()
 ```
 
-The slot must be type 5.
+The slot must be type 5. `play_sequence{choice = n}` plays choice `n`, 0 to 127.
+`restart = false` keeps the running sequence and moves it to that choice.
 
 ### Reset or advance objectives
 
@@ -951,6 +1074,49 @@ context:slot(Slot.SKIFF_ACTOR):run_atoms{spawn = true, atoms = {
 ```
 
 `adventure_ginger.lua` flies a Skiff this way. The atom kinds are in [Lua API reference](/docs/mission-scripting/lua-api/).
+An empty `atoms` list releases the actor's current program.
+
+### Change an actor's temperaments and channels
+
+```lua
+local actor = Slot.SQ_ESCORT_ESCORT
+context:slot(actor):set_actor_controls{
+    temperaments = {mission.ActorTemperament[actor].KEY_1A2B3C4D},
+    channels = {{channel = mission.ActorChannel[actor].KEY_5E6F7A8B, value = 1.0}},
+}
+```
+
+- This replaces the live actor's whole control set. Its program keeps running.
+- To start a new actor with controls, pass the same lists to `run_atoms` with `spawn = true`.
+
+### Drop a squad from a carrier
+
+```lua
+local carrier = context:slot(Slot.SQ_DROPSHIP_SHIP)
+context:squad(Squad.SQ_DROPSHIP_CREW):place{mode = context.sdk.squad_modes.reserve}
+-- fly the carrier with run_atoms or play_actor_path, then:
+carrier:deliver_passengers{squads = {context:slot(Slot.SQ_DROPSHIP_CREW)}}
+```
+
+- Each passenger squad must be a type-1 slot of the carrier's own object, reserved first.
+- `actor_path_state` names the request in `delivery_request_key`. `delivery_state` reads 0 once
+  every passenger is out.
+- No current script uses this. Test it in game before you rely on it.
+
+### Let players hop on
+
+A type-26 sensor carries an authored hop-on. Attach it to the objects an object filter selects:
+
+```lua
+context:slot(Slot.OF_SKIFF):set_object_filter{target = context:slot(Slot.O_SKIFF)}
+context:slot(Slot.HOP_ON_SENSOR):attach_hop_on{filter = context:slot(Slot.OF_SKIFF)}
+-- later
+context:slot(Slot.HOP_ON_SENSOR):detach_hop_on()
+```
+
+- The hop-on follows the filter: objects that start matching get it, objects that stop lose it.
+- `on_event_hop_on_state` reports `attached` once the client applied the request.
+- No current script uses this. Test it in game before you rely on it.
 
 ### Play an actor animation
 
@@ -1113,6 +1279,17 @@ end,
 - An accepted arm starts a new attempt. Timers are cleared. Variables stay.
 - `lib.flow` checkpoints replay the steps after the checkpoint on the new attempt.
 - `adventure_ginger.lua` has the full pattern, including waiting for the respawn.
+
+### Raise an activity flag
+
+```lua
+context:set_activity_flag{key = 0x1A2B3C4D, raised = true}
+```
+
+- Every participation record of the activity lists the raised flags. Authored content that tests
+  an `activity_flag` condition reads them.
+- `raised = false` lowers it again.
+- No current script uses this. The keys come from the authored conditions.
 
 ### Finish the mission
 

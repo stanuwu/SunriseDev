@@ -1,6 +1,6 @@
 ---
 title: "Client hooks"
-date: 2026-11-08
+date: 2026-11-16
 description: "Every hook Sunrise installs in the game client, what it does, and what retires it."
 weight: 60
 ---
@@ -43,9 +43,9 @@ all or none.
 | DLL load, Steam init | `src/dllmain.cpp`, `src/steam/runtime/steam_lifecycle.cpp` | egress guard, package trust, boot textures |
 | Steam networking loads | `src/client/runtime/client_platform_hook_activation.cpp` | two Steam networking hooks |
 | first frame | `src/client/runtime/client_hook_activation.cpp` | DXGI, cursor, keys; test input only in a test process |
-| game image scanned | `src/client/runtime/client_hook_activation.cpp` | network group, all game hooks; noclip and infinite ammo only when `client.cheats` is on |
+| game image scanned | `src/client/runtime/client_hook_activation.cpp` | network group, all game hooks; the co-op hooks only with co-op on; noclip and infinite ammo only when `client.cheats` is on |
 | Studio link starts | `src/client/diagnostics/studio/` | pose and CUI observers, only when `core.studio_attach` is on |
-| on a trigger | `src/client/hooks/retail_log/`, `src/steam/runtime/callbacks/callback_dispatch.cpp` | two data fixes, one feature flag |
+| on a trigger | `src/client/hooks/retail_log/`, `src/steam/runtime/callbacks/callback_dispatch.cpp` | two data fixes, one feature flag, and the co-op machine id write, applied again from the callback pump |
 
 In the tables below, "detour" hooks a function found by byte pattern or through a probe object,
 "export" hooks a Windows export by name, and "data" writes a game value that is restored on
@@ -57,7 +57,7 @@ detach. A number is how many hooks.
 |---|---|---|
 | egress guard | sockets and DNS: blocks outbound traffic, sends connects to Sunrise, answers the discovery query | export (31) |
 | HTTP executor | answers HTTP in process; unserved requests get 503 | detour |
-| transport kind | uses direct sockets instead of the Steam relay | detour |
+| transport kind | uses direct sockets instead of the Steam relay; the kind getter and the session selector | detour (2) |
 | Steam certificate | reports a local certificate as valid; in `steamnetworkingsockets.dll` | detour (2) |
 | content config | answers the content manifest request; skips its signature check | detour (2), data |
 | config URL and token | supply the values the content fetch asks for | detour (2) |
@@ -91,6 +91,20 @@ the ammo setters attach only when `client.cheats` is on at startup.
 |---|---|---|
 | `Present`, `ResizeBuffers`, `SetFullscreenState` | draw the menu on the game's swap chain, only when the menu is on | detour (3) |
 | boot texture dispatcher | swap a few boot-screen textures for ones built into Sunrise | detour |
+
+## Co-op
+
+These install only when [co-op](/docs/sunrise/co-op/) is on: `multiplayer_enabled` is `true`, and
+the role is `host` or the install has an upstream host. A failed install of the first two stops the
+image-scan step.
+
+| hook | what it does | kind |
+|---|---|---|
+| account registration | reports when the game has registered the local Steam id and its friends manager exists; Sunrise raises the friends callback only after both; changes nothing | detour |
+| machine id | writes `machine_id` over the game's cached machine id, and restores it at shutdown; does nothing while the value is 0 | data |
+| single-instance guard | releases the game's single-instance mutexes once, so a second game starts on the same PC; only with a nonzero `machine_id` | import slot |
+
+The machine id and the guard serve two games on one PC. Co-op across two PCs needs neither.
 
 ## Hooks that change game behavior
 

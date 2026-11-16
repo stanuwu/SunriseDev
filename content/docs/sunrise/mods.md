@@ -1,6 +1,6 @@
 ---
 title: "Mods"
-date: 2026-11-08
+date: 2026-11-16
 description: "How Sunrise finds, orders, checks and loads mods, the folder and manifest a mod needs, mod config and cheat mods."
 weight: 70
 ---
@@ -13,9 +13,8 @@ a running game too. See [Package changes in a running game](#package-changes-in-
 Scripts read changed config values immediately. Config bound to package data applies at the next
 startup. The loader code is in `src/state/mods/`.
 
-Loading a mod's packages, a mod destination and its `activity_sdk.pack`, and Reload bubble have
-run in game. Merging two mods' patches, typed config baking and the move to free package IDs are
-tested offline only. In game they are unverified.
+Merging two mods' patches, typed config baking and the move to free package IDs are unverified in
+game.
 
 ## The mods folder
 
@@ -484,20 +483,30 @@ The reload works like this:
 2. It replaces the server's own package table only when it changed. The game's package list is not
    touched, and no cache file is deleted.
 3. A kept update is guarded by a CRC-32 of the bytes it replaces. When the game loads the tag,
-   Sunrise writes every kept update, oldest first. It stops at the first update whose guard fails,
-   so a tag never mixes two versions. The log has `ev=load_patch tag=<hash> written=<n> kept=<n>`.
+   Sunrise writes every kept update, oldest first. An update whose bytes the tag already holds
+   counts as written. It stops at the first other update whose guard fails, so a tag never mixes
+   two versions. The log has `ev=load_patch tag=<hash> written=<n> kept=<n>`.
 4. The worker logs `ev=studio stage=reload_tags` with the count of each answer and the time taken.
 
 Kept updates live in memory and end when the game exits.
 
-**Reload bubble** on Studio's Live tab sets a forced destination: the package, bubble and slice set
-the player is in now. Leave the world, by going to orbit or by **Change Character**, then launch
-again. The new load reads every tag of that bubble again, so a "need Reload bubble" change shows.
-Clear the forced destination afterwards with **Clear active override** on the
-[Activity Launcher](/docs/sunrise/settings-and-logs/#the-activity-launcher) page.
+**Reload bubble** on Studio's Live tab first writes each waiting kept update into the copy of its
+tag the game holds now. Only the changed bytes are written. Then:
 
-Reload bubble has run in game for a moved static. Tiers 1 and 2 and next spawn are unverified in
-game.
+- **The region loads again in place** when the player is in a private session and every waiting
+  update reached a tag the game holds. Sunrise moves the player back into the same region with a
+  host teleport, and the client unloads and loads it. The player lands at the last spawn set the
+  host named, else at the region's default. The log has
+  `ev=studio stage=reload_bubble region=<n> patched=<n> absent=<n>`.
+- **A forced destination is set** in every other case: the package, bubble and slice set the player
+  is in now. The game reads some tags, such as a static table or a placement list, only when the
+  destination loads, so it holds no copy to write. Leave the world, by going to orbit or by
+  **Change Character**, then launch again. The new load reads every tag of that bubble again, so a
+  "need Reload bubble" change shows. Clear the forced destination afterwards with **Clear active
+  override** on the [Activity Launcher](/docs/sunrise/settings-and-logs/#the-activity-launcher)
+  page.
+
+Tiers 1 and 2 and next spawn are unverified in game.
 
 ## Mission scripts and SDK modules
 
@@ -524,7 +533,9 @@ folder added later needs a restart. How the reload works is in
   the installed ones: the item, vendor and other mappings and the named tags see them. A change to
   a mod's packages rebuilds those at the next start, which takes longer than a normal start. A mod
   with only scripts changes none of them.
-  Entity position profiles still read installed packages only. This has not been run in game yet.
+  Entity position profiles read installed packages only. Unverified in game.
+- In [co-op](/docs/sunrise/co-op/#joining-a-host), the host and every guest must load the same mods
+  and the same mod files.
 - The generated mission SDK is built from the installed packages only. Mods do not change it, and
   installing or updating a mod does not rebuild it. A mod that needs Lua bindings for its own
   content ships them in its `sdk` folder.

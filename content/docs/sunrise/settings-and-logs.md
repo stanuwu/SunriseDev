@@ -1,6 +1,6 @@
 ---
 title: "Settings, logs and in-game tools"
-date: 2026-11-08
+date: 2026-11-16
 description: "The settings file, the log and its format, and the in-game menu."
 weight: 20
 ---
@@ -29,6 +29,7 @@ The root `version` key is the layout version of the file. This build expects `19
   you set. The debugger output gets `ev=settings stage=upgrade result=ok`.
 - A file below `18`, or with no `version` key, is **deleted and replaced** by the default file.
   Your changes in it are lost. Copy the values you want before you update.
+- A [short co-op file](#the-short-co-op-form) with no `version` key is kept as it is.
 - A file with a higher version is still read. A mismatch line goes to the debugger output.
 
 ### Layout
@@ -36,10 +37,12 @@ The root `version` key is the layout version of the file. This build expects `19
 ```json
 {
   "version": 19,
+  "multiplayer_enabled": false,
+  "join_code": "",
   "core":   { "logging": { ... }, "activity_sdk_generation": { ... }, "studio_attach": false },
   "steam":  { "language": "...", "user": { ... } },
   "client": { "ui": { ... }, "external_server": { ... }, ... },
-  "server": { "bap_port": 30974, "gameplay": { ... }, "activation": { ... } },
+  "server": { "max_players": 32, "bap_port": 30974, "bap_bind": "127.0.0.1", "gameplay": { ... }, "activation": { ... } },
   "state":  { "activity": { ... } },
   "complete_exotic_catalysts": true
 }
@@ -64,8 +67,8 @@ Studio attaches through shared memory in the Windows session namespace. Only a p
 Windows session on this machine can reach it. There is no network path, so nothing remote can
 attach. With `studio_attach` off, Sunrise opens no Studio link and installs none of its hooks. With
 it on, Studio can read the camera, the world, placed objects, animation and the open CUI screens.
-It can also ask the game to reload a mod's mission scripts and packages, and to set a forced
-destination for Reload bubble. See
+It can also ask the game to reload a mod's mission scripts and packages, to reload the player's
+bubble, and to read and edit the account. See
 [The Sunrise Studio link](/docs/sunrise/architecture/#the-sunrise-studio-link).
 
 ### Steam
@@ -87,6 +90,7 @@ language come from its own Steam depot; see
 |---|---|---|---|
 | `client.ui.enabled` | bool | `true` | off: the menu key does nothing and no HUD overlay draws |
 | `client.ui.toggle_key` | string | `"insert"` | the key that opens and closes the menu |
+| `client.ui.mission_variable_rows` | int | `15` | rows the Mission Variables overlay shows, 1 to 48; see [Debugging a script](/docs/mission-scripting/debugging/) |
 | `client.custom_bootflow_textures` | bool | `true` | replaces some startup screen textures with ones built into Sunrise |
 | `client.socket_menu_routing` | bool | `false` | moves four leg mods into the leg mod menu |
 | `client.reveal_lore_books` | bool | `true` | clears the visibility gates on lore book entries |
@@ -128,6 +132,7 @@ unlocked.
 | `server.gameplay.advertised_address` | string | `"127.0.0.1"` | the address the game is told to use |
 | `server.gameplay.transport_address` | string | `"127.0.0.1"` | the address the game's packets land on after the redirect |
 | `server.gameplay.port` | int | `30976` | the first UDP port; must be even |
+| `server.gameplay.relay_port` | int | `32000`; not in the default file | the relay UDP port; one that collides moves up by 2 |
 | `server.gameplay.server_reserve_count` | int | `256` | entity slots held back for server-made entities |
 | `server.gameplay.client_join_grant_count` | int | `8192` | entity slots the game gets on join, capped by what the reserve leaves |
 | `server.gameplay.hold_launch_cinematic` | bool | `false`; not in the default file | holds a launch sync open through the load so the spaceflight scenes are skipped |
@@ -147,9 +152,11 @@ unlocked.
 The gameplay block is checked as a whole. With a topology other than `disabled`:
 
 - `port` must be nonzero and even.
-- The endpoint binds 16 ports, `port`, `port + 2`, up to `port + 30`. That range must stay below
+- The endpoint binds 512 ports, `port`, `port + 2`, up to `port + 1022`. That range must stay below
   65536 and must not contain 3074.
-- `server_reserve_count` must be at least 8 and leave at least 4096 of the 8192 slots for the game.
+- A relay port must fit outside that range and away from 3074.
+- `server_reserve_count` must be at least 8 and at most 3392. The rest of the 8192 slots must hold
+  400 for each of 12 players.
 - `client_join_grant_count` must be at least 400 and at most 8192.
 
 If any check fails, the settings file fails to parse and Sunrise does not start.
@@ -171,6 +178,67 @@ If any check fails, the settings file fails to parse and Sunrise does not start.
 | key | type | default | what it does |
 |---|---|---|---|
 | `complete_exotic_catalysts` | bool | `true` | completes the catalysts of released exotic weapons |
+
+### Co-op
+
+These keys set up [co-op play](/docs/sunrise/co-op/). Leave them out for solo play.
+
+| key | type | default | what it does |
+|---|---|---|---|
+| `multiplayer_enabled` | bool | `false` | allows co-op and every network path it opens |
+| `join_code` | string | `""` | a shared secret, up to 64 bytes; host and guests must use the same one. Empty admits any guest on the local network |
+| `role` | string | `"embedded"`; not in the default file | `embedded` for solo, `host` for the host, `client` for a guest |
+| `machine_id` | int | `0`; not in the default file | a machine id for a second game on the same PC; also read as `client.machine_id` |
+| `client.server_endpoint` | object | `{"host": "127.0.0.1", "bap_port": 30974}`; not in the default file | the host a guest connects to, with role `client` |
+| `server.upstream` | object | not in the default file | the same, read from the server block; a host refuses it |
+| `server.bap_bind` | string | `"127.0.0.1"` | the address the BAP listener binds; a host takes only `0.0.0.0` or `127.0.0.1` |
+| `server.max_players` | int | `32` | players the host admits, 1 to 32 |
+| `steam.user.steam_id` | int | not in the default file | the player's Steam id; an invalid id is a parse error |
+
+`multiplayer_enabled` must be `true` before any of these takes effect. With it `false`, the file
+fails to parse when it sets a `role` of `host` or `client`, an upstream, an external server, the
+short form, or a bind address other than `127.0.0.1`. The debugger output then gets
+`ev=settings result=fail reason=multiplayer_opt_in_required`.
+
+More checks run after the parse. Each failure stops the start with its own `reason`:
+
+| `reason` | what is wrong |
+|---|---|
+| `host_upstream` | a host names an upstream |
+| `host_external` | a host has the external server on |
+| `host_local_listener` | a host has `bap_port` 0, or a `bap_bind` other than `0.0.0.0` or `127.0.0.1` |
+| `host_gameplay` | a host has a gameplay topology other than `embedded` |
+| `lan_only` | an address is not on the local network; see [Local network only](/docs/sunrise/co-op/#local-network-only) |
+
+#### The short co-op form
+
+A small file can replace the whole settings file for co-op:
+
+```json
+{ "multiplayer_enabled": true, "host": "192.168.1.10:30974", "persona": "Host", "join_code": "pick one" }
+```
+
+```json
+{ "multiplayer_enabled": true, "server": "192.168.1.10:30974", "persona": "Guest", "join_code": "pick one" }
+```
+
+| key | meaning |
+|---|---|
+| `host` | this install hosts. The address is the one guests dial, and the one advertised for gameplay. The BAP listener and the gameplay endpoint bind `0.0.0.0` |
+| `server` | this install is a guest of the host at that address |
+| `persona` | the player name; the same rules as `steam.user.persona_name` |
+
+- The port after `:` is the host's BAP port. Without it the port is 30974.
+- Every other key keeps its default.
+- The short form cannot be mixed with `role`, `client.server_endpoint` or the external server.
+  `persona` is refused next to a `steam` block, and in a file without `host` or `server`.
+- Without `steam.user.steam_id`, Sunrise makes a random Steam id once and keeps it in
+  `cache/platform_identity.bin`, so the player keeps the same id on every start.
+
+**A full settings file cannot take the guest's `"server": "<address>"`.** The file already has a
+`server` object, and a key may appear only once, so Sunrise refuses the file. In a full file, set
+`"role": "client"` and `client.server_endpoint` instead. `host` clashes the same way with a
+`server` object; in a full file a host sets `"role": "host"` and `server.bap_bind`.
 
 ### Values the menu saves
 
@@ -260,6 +328,8 @@ To turn logging down:
 - Set `debugger_sink` to `false` to stop the debugger output.
 
 Debug level is for diagnosis. It adds timing lines, such as the server's two-second service report.
+Info level on `server` adds one `ev=activity_incident` line per activity incident, in both
+directions, with its payload in hex.
 
 For the mission script lines and what they mean, see
 [Debugging a script](/docs/mission-scripting/debugging/).
@@ -302,7 +372,7 @@ The Activity Launcher starts an activity from orbit through the game's own launc
 
 A manual launch sets a forced destination. Every later launch lands there until you press **Clear
 active override**. While one is active, a normal launch is disabled. The forced destination is held
-in memory only, so a restart clears it. Studio's Reload bubble sets one too; see
+in memory only, so a restart clears it. Studio's Reload bubble can set one too; see
 [Package changes in a running game](/docs/sunrise/mods/#package-changes-in-a-running-game).
 
 ### Activity Host windows
@@ -318,16 +388,22 @@ How to use these windows to find content for a script is in
 
 ### HUD overlays
 
-Overlays draw in the top-left corner, with the menu open or closed.
+Overlays draw with the menu open or closed. All but one stack in the top-left corner.
 
-| overlay | starts | shows |
-|---|---|---|
-| Sunrise Card | on | the Sunrise name, version and logo |
-| Startup Hint | on | the menu key, for 30 seconds after startup |
-| Current Status | off | activity, bubble, slice set and closest spawn, each line switchable |
-| Session | off | the instances of your current session |
-| Client Activity Messages | off | recent client messages at the Activity Host |
-| Mission Script | off | what the mission script runtime is doing, per activity |
+| overlay | starts | corner | shows |
+|---|---|---|---|
+| Sunrise Card | on | top left | the Sunrise name, version and logo |
+| Startup Hint | on | top left | the menu key, for 30 seconds after startup |
+| Current Status | off | top left | activity, bubble, slice set and closest spawn, each line switchable |
+| Session | off | top left | the instances of your current session |
+| Client Activity Messages | off | top left | recent client messages at the Activity Host |
+| Mission Script | off | top left | what the mission script runtime is doing, per activity |
+| Mission Variables | off | top right | the newest mission variable changes, newest last |
+
+The Mission Variables overlay shows `client.ui.mission_variable_rows` rows. Each row has the age,
+the key and the value, with the old value after a change. A new row is tinted for 2 seconds. When
+the rows come from more than one activity, each key starts with its activity id. The list is
+cleared when a mission script starts.
 
 ### The Logs page
 

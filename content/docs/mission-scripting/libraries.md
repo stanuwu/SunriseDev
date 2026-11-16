@@ -1,6 +1,6 @@
 ---
 title: "The shared script libraries"
-date: 2026-10-15
+date: 2026-11-16
 description: "Reference for lib.mission_lib, lib.flow, lib.campaign, lib.freeroam and lib.combat."
 weight: 80
 ---
@@ -324,11 +324,11 @@ scene needs `inputs`. The examples use
 |---|---|
 | `campaign.unit(squad, source, group)` | `{squad, source, group}`; `source` is the squad's type-1 slot |
 | `campaign.line(cue, filter)` | `{cue, filter}`; `filter` is an optional type-60 volume |
-| `campaign.move(context, slots, name)` | nothing; runs `transition` on each device with the named transition |
+| `campaign.move(context, slots, transition)` | nothing; runs `transition` on each device; `transition` is a name such as `"open"` |
 | `campaign.run_seed(context)` | a positive integer from the attempt number; a seed for `generate_map` |
 
-The sandbox has no random source, so `run_seed` gives a new seed on each attempt and the same seed
-within one attempt.
+`run_seed` gives a new seed on each attempt and the same seed within one attempt. For a random
+number, use `context:random()`.
 
 ## `lib.freeroam`
 
@@ -372,7 +372,8 @@ Delays are counted in service ticks, so a respawn can be up to one tick late.
 
 An event site is `{sensor, objective, squads, chest}`: the type-71 public event sensor, the
 objective to reset, the units to place, and the chest objects shown when every squad is dead. One
-site runs at a time. After its cooldown, the next site in the list starts.
+site runs at a time. After its cooldown, the next site in the list starts. The library does not
+set the sensor's public event state yet.
 
 A sector is `{squads, boss, chest, doors, blockers, crystals}`. An entry in `sectors` for the zone's
 region sets its `squads`, `boss` and `chest`, and makes the zone a sector if it is not one.

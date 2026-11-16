@@ -72,4 +72,4 @@ the saved values into a private copy of each bound entry. [Mods](/docs/sunrise/m
 - The game may still replace a stored default through its own bindings or layout rules.
 - Startup `_unp1_` packages cannot be bound, because the mod loader cannot replace them.
 - A source edit that moves a bound row, replaces its target or edits its literal is refused.
-- unverified in game.
+- Config bindings are unverified in game.

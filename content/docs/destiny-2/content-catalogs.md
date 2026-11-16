@@ -1,6 +1,6 @@
 ---
 title: "Collections, vendors and other catalogs"
-date: 2026-10-15
+date: 2026-11-16
 description: "The investment catalogs beyond items: collectibles, objectives, records, progressions, vendors, plug sets, map nodes, strings and icons."
 weight: 35
 ---
@@ -135,7 +135,26 @@ and activity markers ("Altars of Sorrow", "Contact").
 
 Map node placements are 40-byte rows: `{u64 map node index, u64 expression count, i64 expression
 offset, u32 node kind hash, u32 -1, u64 activity index}`. There are eight kind groups. Kind
-`0xD07BB2D7`, 341 rows, is activity type 9 `Explore`.
+`0xD07BB2D7`, 341 rows, is activity type 9 `Explore`. Kind `0x65771C73` is a fast-travel point.
+
+### Landing zones
+
+A destination's fast-travel points are map node rows. The gameplay row is 72 bytes, and its `+56`
+list holds 80-byte locations:
+
+| location offset | content |
+|---|---|
+| `+16` | the destination row; the map page shows a location only on its destination's graph |
+| `+32` | the world position |
+| `+48` | FNV-1 of the map name; `0x29930BA4` is `edz` |
+| `+52` | the bubble name hash |
+
+The display row's `+8` list holds 28-byte entries: the name at `+4`, the action text ("Fast travel
+to Trostland") at `+12` and the spawn-set name hash at `+20`.
+
+A launch from orbit sends the bubble and spawn-set hashes in the activity request. Fast travel inside
+the destination finds the slice set named by `+52` in the loaded map, and arms a local teleport to it
+with the spawn set. No server request starts it. When no slice set has that name, it does nothing.
 
 Class `0x80807512`, 20 tags, holds the Director's destination pages. Member `+8` is `nodes`, and a
 node's `+8` is `activities`. An `activities` entry is `{u32 node hash, u32 activity index, u64
