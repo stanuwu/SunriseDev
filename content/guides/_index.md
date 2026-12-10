@@ -1,7 +1,9 @@
 ---
 title: "Guides"
-description: "Step-by-step guides for downloading, installing and setting up Sunrise."
+description: "[REDACTED]"
 type: docs
 cascade:
   type: docs
 ---
+
+[REDACTED]

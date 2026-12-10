@@ -43,7 +43,7 @@ disableKinds = ["taxonomy", "term"]
 
 [[menus.main]]
   name = "Home"
-  pageRef = "/"
+  pageRef = "/home"
   weight = 10
 [[menus.main]]
   name = "Updates"
